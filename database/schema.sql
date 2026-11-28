@@ -44,3 +44,32 @@ CREATE INDEX IF NOT EXISTS idx_events_inv_time ON events (investigation_id, time
 CREATE INDEX IF NOT EXISTS idx_events_source_ip ON events (investigation_id, source_ip);
 CREATE INDEX IF NOT EXISTS idx_events_username ON events (investigation_id, username);
 CREATE INDEX IF NOT EXISTS idx_events_source_type ON events (investigation_id, source_type);
+
+CREATE TABLE IF NOT EXISTS correlation_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    window_seconds INTEGER NOT NULL,
+    scope_start TEXT,
+    scope_end TEXT,
+    events_in_scope INTEGER NOT NULL DEFAULT 0,
+    relationships INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS relationships (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
+    investigation_id INTEGER NOT NULL,
+    event_a_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    event_b_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    time_diff_seconds REAL NOT NULL,
+    matched_json TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    UNIQUE (run_id, event_a_id, event_b_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_rel_run ON relationships (run_id);
+CREATE INDEX IF NOT EXISTS idx_rel_a ON relationships (event_a_id);
+CREATE INDEX IF NOT EXISTS idx_rel_b ON relationships (event_b_id);
