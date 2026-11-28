@@ -1,0 +1,39 @@
+from core.config import DEFAULT_SYSLOG_YEAR
+from parsers.apache_parser import ApacheParser
+from parsers.auth_parser import AuthParser
+from parsers.base import open_text
+from parsers.dns_parser import DnsParser
+from parsers.vpn_parser import VpnParser
+
+PARSERS = {
+    "apache": ApacheParser,
+    "auth": AuthParser,
+    "dns": DnsParser,
+    "vpn": VpnParser,
+}
+
+
+def detect_source_type(path, year=DEFAULT_SYSLOG_YEAR, sample_lines=2000):
+    """Try every parser on the first lines of a file; return the one with most matches, or None."""
+    best_name, best_hits = None, 0
+    for name, parser_cls in PARSERS.items():
+        parser = parser_cls(year=year)
+        hits = 0
+        try:
+            with open_text(path) as fh:
+                for line_no, raw in enumerate(fh, start=1):
+                    if line_no > sample_lines:
+                        break
+                    line = raw.rstrip("\r\n")
+                    if not line.strip():
+                        continue
+                    try:
+                        if parser.parse_line(line, str(path), line_no):
+                            hits += 1
+                    except (ValueError, KeyError, IndexError):
+                        pass
+        except OSError:
+            return None
+        if hits > best_hits:
+            best_name, best_hits = name, hits
+    return best_name

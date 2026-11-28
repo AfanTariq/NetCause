@@ -1,0 +1,46 @@
+CREATE TABLE IF NOT EXISTS investigations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evidence_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    source_type TEXT NOT NULL,
+    imported_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    lines_total INTEGER NOT NULL DEFAULT 0,
+    events_parsed INTEGER NOT NULL DEFAULT 0,
+    lines_unrecognized INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (investigation_id, sha256)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    investigation_id INTEGER NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+    evidence_file_id INTEGER NOT NULL REFERENCES evidence_files(id) ON DELETE CASCADE,
+    timestamp TEXT NOT NULL,
+    tz_assumed INTEGER NOT NULL DEFAULT 0,
+    source_type TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    source_ip TEXT,
+    destination_ip TEXT,
+    username TEXT,
+    host TEXT,
+    description TEXT NOT NULL,
+    raw_evidence TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_line INTEGER NOT NULL,
+    extra_json TEXT,
+    UNIQUE (evidence_file_id, source_line)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_inv_time ON events (investigation_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_events_source_ip ON events (investigation_id, source_ip);
+CREATE INDEX IF NOT EXISTS idx_events_username ON events (investigation_id, username);
+CREATE INDEX IF NOT EXISTS idx_events_source_type ON events (investigation_id, source_type);
