@@ -1,29 +1,29 @@
 {
   "scope": [
-    "2022-01-18 11:58",
-    "2022-01-18 12:10"
+    "2022-01-18 12:38:00",
+    "2022-01-18 12:39:00"
   ],
-  "window": 300,
-  "relationships": 308,
-  "tp": 0,
-  "fp": 308,
-  "truth_pairs": 2,
-  "truth_found": 0,
+  "window": 60,
+  "relationships": 95,
+  "tp": 24,
+  "fp": 71,
+  "truth_pairs": 14,
+  "truth_found": 12,
   "fn": 2,
-  "precision": 0.0,
-  "recall": 0.0,
-  "f1": null,
+  "precision": 0.25263157894736843,
+  "recall": 0.8571428571428571,
+  "f1": 0.3902439024390244,
   "by_category": {
     "single_field": {
-      "relationships": 304,
+      "relationships": 2,
       "true_positive": 0
     },
     "temporal_association": {
-      "relationships": 4,
-      "true_positive": 0
+      "relationships": 93,
+      "true_positive": 24
     }
   },
-  "labelled_events_in_scope": 155,
-  "labelled_events_linked": 155,
-  "seconds": 0.0008778000483289361
+  "labelled_events_in_scope": 19,
+  "labelled_events_linked": 19,
+  "seconds": 0.0003504999913275242
 }
