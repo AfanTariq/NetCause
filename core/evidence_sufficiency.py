@@ -97,6 +97,10 @@ def assess(conn, investigation_id, run_id=None, start=None, end=None, exclude_so
         PARTIAL if has("apache") else UNSUPPORTED,
         "Requested URLs and response sizes" if has("apache") else "None",
         "Web logs show requests and byte counts, not file contents or file-transfer logs.")
+    add("Did a network sensor or firewall record related activity?",
+        SUPPORTED if (has("suricata") or has("firewall")) else UNSUPPORTED,
+        f"{by_source.get('suricata', 0)} IDS alerts, {by_source.get('firewall', 0)} firewall records",
+        "" if (has("suricata") or has("firewall")) else "No IDS or firewall records in scope.")
     return out
 
 

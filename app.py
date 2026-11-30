@@ -49,6 +49,7 @@ th,td{border-bottom:1px solid #e3e6ea;padding:6px 8px;text-align:left;font-size:
 th{background:#eef1f5}
 .badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px}
 .b-apache{background:#3b82f6}.b-auth{background:#10b981}.b-dns{background:#f59e0b}.b-vpn{background:#8b5cf6}
+.b-suricata{background:#475569}.b-firewall{background:#0ea5e9}
 .card{background:#fff;padding:14px;border-radius:6px;margin-bottom:16px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .filters input,.filters select{padding:5px}

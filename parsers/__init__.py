@@ -3,6 +3,8 @@ from parsers.apache_parser import ApacheParser
 from parsers.auth_parser import AuthParser
 from parsers.base import open_text
 from parsers.dns_parser import DnsParser
+from parsers.firewall_parser import FirewallParser
+from parsers.suricata_parser import SuricataParser
 from parsers.vpn_parser import VpnParser
 
 PARSERS = {
@@ -10,6 +12,8 @@ PARSERS = {
     "auth": AuthParser,
     "dns": DnsParser,
     "vpn": VpnParser,
+    "suricata": SuricataParser,
+    "firewall": FirewallParser,
 }
 
 
@@ -30,7 +34,7 @@ def detect_source_type(path, year=DEFAULT_SYSLOG_YEAR, sample_lines=2000):
                     try:
                         if parser.parse_line(line, str(path), line_no):
                             hits += 1
-                    except (ValueError, KeyError, IndexError):
+                    except (ValueError, KeyError, IndexError, TypeError):
                         pass
         except OSError:
             return None
