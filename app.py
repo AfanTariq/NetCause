@@ -7,7 +7,10 @@ Other DB: $env:NETCAUSE_DB="netcause_demo.db"; python app.py
 import json
 import os
 import time
-
+import tempfile
+from flask import send_file
+from core.evidence_sufficiency import assess, summarize
+from reports.report_generator import build_report, write_json, write_pdf
 from flask import Flask, abort, g, redirect, render_template, request, url_for
 from jinja2 import DictLoader
 from werkzeug.utils import secure_filename
@@ -61,6 +64,8 @@ pre{background:#101820;color:#e6edf3;padding:10px;border-radius:6px;white-space:
 <a href="{{ url_for('timeline', inv=inv) }}">Timeline</a>
 <a href="{{ url_for('graph', inv=inv) }}">Graph</a>
 <a href="{{ url_for('import_page', inv=inv) }}">Import</a>
+<a href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency</a>
+<a href="{{ url_for('report_page', inv=inv) }}">Report</a>
 </nav>
 <form method="get" action="{{ request.path }}" style="margin-left:auto">
 <select name="inv" onchange="this.form.submit()">
@@ -194,6 +199,31 @@ Year for syslog timestamps <input name="year" size="5" value="{{ year }}"></p>
 {% if results %}<table><tr><th>File</th><th>Status</th><th>Source</th><th>Events</th><th>Lines</th><th>SHA-256</th></tr>
 {% for r in results %}<tr><td>{{ r.path.split('\\\\')[-1] }}</td><td>{{ r.status }} {{ r.error or '' }}</td><td>{{ r.source_type or '' }}</td>
 <td>{{ r.events or '' }}</td><td>{{ r.lines or '' }}</td><td class="mono">{{ (r.sha256 or '')[:20] }}</td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}""",
+"sufficiency.html": """{% extends "base.html" %}
+{% block body %}
+<h2>Evidence sufficiency</h2>
+<form method="get" class="filters"><input type="hidden" name="inv" value="{{ inv }}">
+<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }}</option>{% endfor %}</select>
+<input name="start" placeholder="start 2022-01-18 11:58" value="{{ request.args.get('start', '') }}">
+<input name="end" placeholder="end" value="{{ request.args.get('end', '') }}"><button>Assess</button></form>
+<div class="card">{{ summary }}</div>
+<table><tr><th>Question</th><th>Result</th><th>Evidence</th><th>Limit</th></tr>
+{% for i in items %}<tr><td>{{ i.question }}</td><td><b>{{ i.status }}</b></td><td>{{ i.evidence }}</td><td>{{ i.missing }}</td></tr>{% endfor %}</table>
+<p>Unsupported means these logs cannot answer the question. It does not mean the event did not happen.</p>
+{% endblock %}""",
+
+"report.html": """{% extends "base.html" %}
+{% block body %}
+<h2>Forensic report</h2>
+{% if request.args.get('error') %}<div class="note">{{ request.args.get('error') }}</div>{% endif %}
+<div class="card"><form method="get" action="{{ url_for('report_download') }}" class="filters">
+<input type="hidden" name="inv" value="{{ inv }}">
+Run <select name="run">{% for r in runs %}<option value="{{ r.id }}">run {{ r.id }}</option>{% endfor %}</select>
+<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end">
+Format <select name="fmt"><option value="pdf">PDF</option><option value="json">JSON</option></select>
+<button>Generate and download</button></form>
+<p>The report lists evidence files with SHA-256 hashes, relationships with reasons, the sufficiency assessment and the limitations. It uses the words correlated and associated, never proven.</p></div>
 {% endblock %}""",
 }
 app.jinja_env.loader = DictLoader(TEMPLATES)
@@ -350,7 +380,37 @@ def import_page():
             results.append(import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year))
         g.inv_name = name
     return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR)
+@app.route("/sufficiency")
+def sufficiency():
+    if (r := need_inv()):
+        return r
+    run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+    items = assess(g.conn, g.inv_id, run_id, bound(request.args.get("start")), bound(request.args.get("end")))
+    return render_template("sufficiency.html", items=items, summary=summarize(items), run_id=run_id,
+                           runs=list_runs(g.conn, g.inv_id))
 
+
+@app.route("/report/download")
+def report_download():
+    if g.inv_id is None:
+        return redirect(url_for("import_page"))
+    run_id = request.args.get("run", type=int)
+    try:
+        report = build_report(g.conn, g.inv_id, g.inv_name, run_id,
+                              bound(request.args.get("start")), bound(request.args.get("end")))
+        fmt = request.args.get("fmt", "pdf")
+        path = os.path.join(tempfile.mkdtemp(), f"netcause_report.{fmt}")
+        (write_json if fmt == "json" else write_pdf)(report, path)
+        return send_file(path, as_attachment=True)
+    except Exception as exc:
+        return redirect(url_for("report_page", inv=g.inv_name, error=f"Report failed: {exc}"))
+
+
+@app.route("/report")
+def report_page():
+    if (r := need_inv()):
+        return r
+    return render_template("report.html", runs=list_runs(g.conn, g.inv_id))
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
