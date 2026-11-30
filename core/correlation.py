@@ -20,7 +20,7 @@ CATEGORY_LABELS = {
 }
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None):
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None):
     """Load only the columns correlation needs, ordered by time."""
     sql = ("SELECT id, timestamp, source_type, event_type, source_ip, username, extra_json "
            "FROM events WHERE investigation_id = ?")
@@ -34,6 +34,10 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None):
     if sources:
         sql += " AND source_type IN (%s)" % ",".join("?" * len(sources))
         params.extend(sources)
+    if ips:
+        marks = ",".join("?" * len(ips))
+        sql += f" AND (source_ip IN ({marks}) OR extra_json LIKE '%vpn_ip%')"
+        params.extend(ips)
     sql += " ORDER BY timestamp, id"
     events = []
     for r in conn.execute(sql, params):
@@ -148,8 +152,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
 
 
 def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=None,
-                    sources=None, per_type_cap=1, max_relationships=200000):
-    events = load_scope(conn, investigation_id, start, end, sources)
+                    sources=None, per_type_cap=1, max_relationships=200000, ips=None):
+    events = load_scope(conn, investigation_id, start, end, sources, ips)
     rels = correlate(events, window_seconds, per_type_cap)
     truncated = len(rels) > max_relationships
     if truncated:

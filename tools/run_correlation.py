@@ -21,6 +21,7 @@ def main():
     ap.add_argument("--sources", help="comma-separated, e.g. vpn,dns,apache")
     ap.add_argument("--cap", type=int, default=1, help="links per event per other source")
     ap.add_argument("--max", type=int, default=200000, help="max relationships to keep")
+    ap.add_argument("--ips", help="comma-separated IPs to keep, e.g. from docs/attack_ips.txt")
     args = ap.parse_args()
 
     conn = db.connect(args.db)
@@ -31,8 +32,9 @@ def main():
     inv_id = row["id"]
 
     sources = [s.strip() for s in args.sources.split(",")] if args.sources else None
+    ips = [s.strip() for s in args.ips.split(",") if s.strip()] if args.ips else None
     res = run_correlation(conn, inv_id, args.window, to_bound(args.start), to_bound(args.end),
-                          sources, args.cap, args.max)
+                          sources, args.cap, args.max, ips)
     print(f"Run {res['run_id']}: {res['events_in_scope']} events in scope, "
           f"{res['relationships']} relationships" + (" (truncated)" if res["truncated"] else ""))
 
