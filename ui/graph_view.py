@@ -23,7 +23,7 @@ TEMPLATE = """<!doctype html>
 </aside></div>
 <script>
 const G = __DATA__;
-const CATS = {direct_identifier:"Direct identifier match", multi_field:"Multi-field correlation", single_field:"Single-field correlation"};
+const CATS = {direct_identifier:"Direct identifier match", multi_field:"Multi-field correlation", single_field:"Single-field correlation", temporal_association:"Temporal association"};
 const nodes = new vis.DataSet(G.nodes);
 const edges = new vis.DataSet(G.edges);
 const net = new vis.Network(document.getElementById("net"), {nodes, edges}, {

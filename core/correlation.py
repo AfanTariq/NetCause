@@ -65,12 +65,17 @@ def score_pair(rec):
         category = "direct_identifier"
     elif len(matched) >= 2:
         category = "multi_field"
-    else:
+    elif matched:
         category = "single_field"
+    else:
+        category = "temporal_association"
     return score, category, dt
 
 
 def explain(matched, dt):
+    if not matched:
+        return (f"Linked by timing only: the second event followed the first by {dt:.0f} seconds. "
+                "No shared IP, account or session identifier connects them, so they may be unrelated.")
     parts = []
     if "vpn_tunnel_ip" in matched:
         parts.append(f"the VPN log assigned tunnel address {matched['vpn_tunnel_ip']} before the second "
@@ -83,8 +88,7 @@ def explain(matched, dt):
             "This is a correlation. No record here proves that one event caused the other.")
 
 
-def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600):
-    """events must be sorted by (time, id). Returns a list of relationship dicts."""
+def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",), anchor_window=60):
     pairs = {}
 
     def add(a, b, field, value):
@@ -139,7 +143,18 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             a = assigned[i]
             if a["id"] != ev["id"] and ev["ts"] - a["ts"] <= tunnel_window_seconds:
                 add(a, ev, "vpn_tunnel_ip", vip)
-
+        # Timing-only links from anchor events (VPN logins) to the first event of each other source.
+    for i, a in enumerate(events):
+        if a["event_type"] not in anchor_types:
+            continue
+        seen_types = {a["source_type"]}
+        for b in events[i + 1:]:
+            if b["ts"] - a["ts"] > anchor_window:
+                break
+            if b["source_type"] in seen_types:
+                continue
+            seen_types.add(b["source_type"])
+            pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}})
     results = []
     for (a_id, b_id), rec in pairs.items():
         score, category, dt = score_pair(rec)
