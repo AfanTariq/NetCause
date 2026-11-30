@@ -1,8 +1,12 @@
 """Build graph data (nodes and edges) from a correlation run."""
-COLORS = {"direct_identifier": "#c0392b", "multi_field": "#e67e22", "single_field": "#7f8c8d"}
-SHORT = {"direct_identifier": "direct", "multi_field": "multi", "single_field": "single"}
+import json
+
+COLORS = {"direct_identifier": "#c0392b", "multi_field": "#e67e22", "single_field": "#7f8c8d",
+          "temporal_association": "#2980b9"}
+SHORT = {"direct_identifier": "direct", "multi_field": "multi", "single_field": "single",
+         "temporal_association": "time"}
 LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
-          "single_field": "Single-field correlation"}
+          "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 
 
 def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip=None, max_relationships=150):
@@ -19,6 +23,9 @@ def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip
     sql += "WHERE " + " AND ".join(where) + " ORDER BY r.score DESC, r.id LIMIT ?"
     params.append(max_relationships)
     rels = conn.execute(sql, params).fetchall()
+
+    if not rels:
+        return {"nodes": [], "edges": [], "stats": {"relationships": 0, "events": 0}}
 
     ids = sorted({r["event_a_id"] for r in rels} | {r["event_b_id"] for r in rels})
     events = {}
@@ -60,15 +67,15 @@ def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip
                           "dashes": True, "arrows": {"to": {"enabled": False}},
                           "color": {"color": "#bbbbbb"}})
 
-    import json
     for r in rels:
+        cat = r["category"]
         edges.append({
             "id": f"r{r['id']}", "from": f"e{r['event_a_id']}", "to": f"e{r['event_b_id']}",
-            "kind": "correlation", "category": r["category"], "arrows": "to",
-            "label": f"{SHORT[r['category']]} {r['score']}", "width": 1 + r["score"] / 30,
-            "color": {"color": COLORS[r["category"]]},
+            "kind": "correlation", "category": cat, "arrows": "to",
+            "label": f"{SHORT.get(cat, cat)} {r['score']}", "width": 1 + r["score"] / 30,
+            "color": {"color": COLORS.get(cat, "#7f8c8d")},
             "details": {
-                "relationship": LABELS[r["category"]], "score": r["score"],
+                "relationship": LABELS.get(cat, cat), "score": r["score"],
                 "time_difference_seconds": round(r["time_diff_seconds"]),
                 "matched_fields": json.loads(r["matched_json"]), "reason": r["reason"],
                 "note": "The score ranks relationships for investigation. It is not a probability of causality.",
