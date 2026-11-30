@@ -87,8 +87,8 @@ def explain(matched, dt):
     return ("Linked because " + "; ".join(parts) + f". Time difference: {dt:.0f} seconds. "
             "This is a correlation. No record here proves that one event caused the other.")
 
-
-def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",), anchor_window=60):
+def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600,
+              anchor_types=("vpn_connect",), anchor_window=60, anchor_cap=1):
     pairs = {}
 
     def add(a, b, field, value):
@@ -143,17 +143,17 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             a = assigned[i]
             if a["id"] != ev["id"] and ev["ts"] - a["ts"] <= tunnel_window_seconds:
                 add(a, ev, "vpn_tunnel_ip", vip)
-        # Timing-only links from anchor events (VPN logins) to the first event of each other source.
+            # Timing-only links from anchor events (VPN logins) to the next events of each other source.
     for i, a in enumerate(events):
         if a["event_type"] not in anchor_types:
             continue
-        seen_types = {a["source_type"]}
+        taken = defaultdict(int)
         for b in events[i + 1:]:
             if b["ts"] - a["ts"] > anchor_window:
                 break
-            if b["source_type"] in seen_types:
+            if b["source_type"] == a["source_type"] or taken[b["source_type"]] >= anchor_cap:
                 continue
-            seen_types.add(b["source_type"])
+            taken[b["source_type"]] += 1
             pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}})
     results = []
     for (a_id, b_id), rec in pairs.items():
