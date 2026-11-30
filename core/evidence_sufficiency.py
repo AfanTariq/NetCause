@@ -20,7 +20,7 @@ def _gather(conn, inv, start, end):
     return conn.execute(sql, params).fetchall()
 
 
-def assess(conn, investigation_id, run_id=None, start=None, end=None):
+def assess(conn, investigation_id, run_id=None, start=None, end=None, exclude_sources=(), cats_override=None):
     rows = _gather(conn, investigation_id, start, end)
     by_source, by_type, tz_events, total = {}, {}, 0, 0
     for r in rows:
