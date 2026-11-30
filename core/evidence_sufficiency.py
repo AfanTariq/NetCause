@@ -24,6 +24,8 @@ def assess(conn, investigation_id, run_id=None, start=None, end=None, exclude_so
     rows = _gather(conn, investigation_id, start, end)
     by_source, by_type, tz_events, total = {}, {}, 0, 0
     for r in rows:
+        if r["source_type"] in exclude_sources:
+            continue
         by_source[r["source_type"]] = by_source.get(r["source_type"], 0) + r["n"]
         by_type[(r["source_type"], r["event_type"])] = r["n"]
         tz_events += r["tz"] or 0
@@ -33,7 +35,8 @@ def assess(conn, investigation_id, run_id=None, start=None, end=None, exclude_so
         for r in conn.execute("SELECT category, COUNT(*) AS n FROM relationships WHERE run_id = ? "
                               "GROUP BY category", (run_id,)):
             cats[r["category"]] = r["n"]
-
+    if cats_override is not None:
+        cats = cats_override
     def has(src, etype=None):
         return by_type.get((src, etype), 0) > 0 if etype else by_source.get(src, 0) > 0
 

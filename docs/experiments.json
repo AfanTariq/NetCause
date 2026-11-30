@@ -14,23 +14,23 @@
   "window": [
     {
       "window": 60,
-      "relationships": 291,
-      "tp": 0,
-      "fp": 291,
+      "relationships": 307,
+      "tp": 2,
+      "fp": 305,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006514657980456026,
+      "recall": 1.0,
+      "f1": 0.012944983818770227,
       "by_category": {
         "single_field": {
           "relationships": 287,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -39,23 +39,23 @@
     },
     {
       "window": 300,
-      "relationships": 308,
-      "tp": 0,
-      "fp": 308,
+      "relationships": 324,
+      "tp": 2,
+      "fp": 322,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006172839506172839,
+      "recall": 1.0,
+      "f1": 0.012269938650306747,
       "by_category": {
         "single_field": {
           "relationships": 304,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -64,23 +64,23 @@
     },
     {
       "window": 900,
-      "relationships": 308,
-      "tp": 0,
-      "fp": 308,
+      "relationships": 324,
+      "tp": 2,
+      "fp": 322,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006172839506172839,
+      "recall": 1.0,
+      "f1": 0.012269938650306747,
       "by_category": {
         "single_field": {
           "relationships": 304,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -89,23 +89,23 @@
     },
     {
       "window": 1800,
-      "relationships": 308,
-      "tp": 0,
-      "fp": 308,
+      "relationships": 324,
+      "tp": 2,
+      "fp": 322,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006172839506172839,
+      "recall": 1.0,
+      "f1": 0.012269938650306747,
       "by_category": {
         "single_field": {
           "relationships": 304,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -118,26 +118,26 @@
       "scenario": "Baseline (all sources)",
       "answerability": {
         "Supported": 3,
-        "Partially supported": 3,
-        "Unsupported": 2
+        "Partially supported": 4,
+        "Unsupported": 1
       },
-      "relationships": 308,
-      "tp": 0,
-      "fp": 308,
+      "relationships": 324,
+      "tp": 2,
+      "fp": 322,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006172839506172839,
+      "recall": 1.0,
+      "f1": 0.012269938650306747,
       "by_category": {
         "single_field": {
           "relationships": 304,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -147,39 +147,39 @@
     {
       "scenario": "Without apache",
       "answerability": {
-        "Supported": 3,
+        "Supported": 2,
         "Partially supported": 3,
-        "Unsupported": 2
+        "Unsupported": 3
       },
-      "relationships": 2,
-      "tp": 0,
-      "fp": 2,
+      "relationships": 10,
+      "tp": 2,
+      "fp": 8,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.2,
+      "recall": 1.0,
+      "f1": 0.33333333333333337,
       "by_category": {
         "temporal_association": {
-          "relationships": 2,
-          "true_positive": 0
+          "relationships": 10,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
-      "labelled_events_linked": 2,
+      "labelled_events_linked": 3,
       "seconds": 0.0
     },
     {
       "scenario": "Without dns",
       "answerability": {
-        "Supported": 3,
-        "Partially supported": 3,
+        "Supported": 2,
+        "Partially supported": 4,
         "Unsupported": 2
       },
-      "relationships": 2,
+      "relationships": 10,
       "tp": 0,
-      "fp": 2,
+      "fp": 10,
       "truth_pairs": 2,
       "truth_found": 0,
       "fn": 2,
@@ -188,7 +188,7 @@
       "f1": null,
       "by_category": {
         "temporal_association": {
-          "relationships": 2,
+          "relationships": 10,
           "true_positive": 0
         }
       },
@@ -199,9 +199,9 @@
     {
       "scenario": "Without vpn",
       "answerability": {
-        "Supported": 3,
+        "Supported": 2,
         "Partially supported": 3,
-        "Unsupported": 2
+        "Unsupported": 3
       },
       "relationships": 304,
       "tp": 0,
@@ -225,9 +225,9 @@
     {
       "scenario": "Without apache and dns",
       "answerability": {
-        "Supported": 3,
-        "Partially supported": 3,
-        "Unsupported": 2
+        "Supported": 1,
+        "Partially supported": 1,
+        "Unsupported": 6
       },
       "relationships": 0,
       "tp": 0,
@@ -247,23 +247,23 @@
   "timestamp_offset": [
     {
       "offset_seconds": 0,
-      "relationships": 308,
-      "tp": 0,
-      "fp": 308,
+      "relationships": 324,
+      "tp": 2,
+      "fp": 322,
       "truth_pairs": 2,
-      "truth_found": 0,
-      "fn": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": null,
+      "truth_found": 2,
+      "fn": 0,
+      "precision": 0.006172839506172839,
+      "recall": 1.0,
+      "f1": 0.012269938650306747,
       "by_category": {
         "single_field": {
           "relationships": 304,
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
-          "true_positive": 0
+          "relationships": 20,
+          "true_positive": 2
         }
       },
       "labelled_events_in_scope": 155,
@@ -272,9 +272,9 @@
     },
     {
       "offset_seconds": 30,
-      "relationships": 306,
+      "relationships": 322,
       "tp": 0,
-      "fp": 306,
+      "fp": 322,
       "truth_pairs": 2,
       "truth_found": 0,
       "fn": 2,
@@ -287,7 +287,7 @@
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
+          "relationships": 20,
           "true_positive": 0
         }
       },
@@ -297,9 +297,9 @@
     },
     {
       "offset_seconds": 120,
-      "relationships": 221,
+      "relationships": 229,
       "tp": 0,
-      "fp": 221,
+      "fp": 229,
       "truth_pairs": 2,
       "truth_found": 0,
       "fn": 2,
@@ -312,19 +312,19 @@
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 2,
+          "relationships": 10,
           "true_positive": 0
         }
       },
       "labelled_events_in_scope": 155,
       "labelled_events_linked": 155,
-      "seconds": 0.001
+      "seconds": 0.002
     },
     {
       "offset_seconds": 600,
-      "relationships": 27,
+      "relationships": 35,
       "tp": 0,
-      "fp": 27,
+      "fp": 35,
       "truth_pairs": 2,
       "truth_found": 0,
       "fn": 2,
@@ -337,7 +337,7 @@
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 2,
+          "relationships": 10,
           "true_positive": 0
         }
       },
@@ -347,9 +347,9 @@
     },
     {
       "offset_seconds": -120,
-      "relationships": 304,
+      "relationships": 320,
       "tp": 0,
-      "fp": 304,
+      "fp": 320,
       "truth_pairs": 2,
       "truth_found": 0,
       "fn": 2,
@@ -362,7 +362,7 @@
           "true_positive": 0
         },
         "temporal_association": {
-          "relationships": 4,
+          "relationships": 20,
           "true_positive": 0
         }
       },

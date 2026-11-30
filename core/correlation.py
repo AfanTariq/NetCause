@@ -87,8 +87,7 @@ def explain(matched, dt):
     return ("Linked because " + "; ".join(parts) + f". Time difference: {dt:.0f} seconds. "
             "This is a correlation. No record here proves that one event caused the other.")
 
-def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600,
-              anchor_types=("vpn_connect",), anchor_window=60, anchor_cap=1):
+def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",), anchor_window=60, anchor_cap=5):
     pairs = {}
 
     def add(a, b, field, value):
