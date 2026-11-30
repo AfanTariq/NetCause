@@ -1,0 +1,452 @@
+{
+  "investigation": "FOX-01",
+  "investigation_id": 1,
+  "generated_at_utc": "2026-11-30T06:47:28+00:00",
+  "scope": {
+    "start": "2022-01-18T11:58:00.000+00:00",
+    "end": "2022-01-18T12:10:00.000+00:00"
+  },
+  "evidence_files": [
+    {
+      "id": 1,
+      "filename": "intranet.price.fox.org-access.log.1",
+      "source_type": "apache",
+      "sha256": "6f973b89bd6047c6e999c71df22fda6e5671f44ed755b8966ea8faab45aee34a",
+      "size_bytes": 522074,
+      "lines_total": 1911,
+      "events_parsed": 1911,
+      "lines_unrecognized": 0
+    },
+    {
+      "id": 2,
+      "filename": "intranet.price.fox.org-access.log.2",
+      "source_type": "apache",
+      "sha256": "ccdf27896c74e9e435fce0e4abbacae47511634e4ee195e07599f70687d009de",
+      "size_bytes": 67238407,
+      "lines_total": 412922,
+      "events_parsed": 412922,
+      "lines_unrecognized": 0
+    },
+    {
+      "id": 3,
+      "filename": "intranet.price.fox.org-access.log.3",
+      "source_type": "apache",
+      "sha256": "65fb3d750b7b5ac8a28d64574c0e046e453cd14258734395573eaff2d37c0099",
+      "size_bytes": 924311,
+      "lines_total": 3471,
+      "events_parsed": 3471,
+      "lines_unrecognized": 0
+    },
+    {
+      "id": 4,
+      "filename": "intranet.price.fox.org-access.log.4",
+      "source_type": "apache",
+      "sha256": "75ea93fabdfd49ec0199e05d65789761504509c8c150caf79a053707be094362",
+      "size_bytes": 546544,
+      "lines_total": 2017,
+      "events_parsed": 2017,
+      "lines_unrecognized": 0
+    },
+    {
+      "id": 5,
+      "filename": "intranet.price.fox.org-access.log.5",
+      "source_type": "apache",
+      "sha256": "3b44cb390a107c05bc82e07ae377201c389a843518832422e1cc44222e921b8c",
+      "size_bytes": 725675,
+      "lines_total": 2685,
+      "events_parsed": 2685,
+      "lines_unrecognized": 0
+    },
+    {
+      "id": 6,
+      "filename": "openvpn.log",
+      "source_type": "vpn",
+      "sha256": "dc8357ad1a2a4ce9e8963f1eb5eaccdfc106d32de5ae720d052956cedc618722",
+      "size_bytes": 722895,
+      "lines_total": 7299,
+      "events_parsed": 120,
+      "lines_unrecognized": 7179
+    },
+    {
+      "id": 7,
+      "filename": "dnsmasq.log",
+      "source_type": "dns",
+      "sha256": "045f47fd40f1747d8330c46a2c2c7638f08920071d6ed69a885e7f6d78bbd596",
+      "size_bytes": 38875570,
+      "lines_total": 335875,
+      "events_parsed": 93000,
+      "lines_unrecognized": 242875
+    },
+    {
+      "id": 8,
+      "filename": "dnsmasq.log",
+      "source_type": "dns",
+      "sha256": "6068d052ebd72bdea61616bf2dd15ab403b8cea236c265e890d38906fc7a26d6",
+      "size_bytes": 28833002,
+      "lines_total": 240582,
+      "events_parsed": 64124,
+      "lines_unrecognized": 176458
+    },
+    {
+      "id": 9,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "35de143389d5ab89c68762f8b90a471f068f89b16612341c9e1a61881469b677",
+      "size_bytes": 129450,
+      "lines_total": 1276,
+      "events_parsed": 0,
+      "lines_unrecognized": 1276
+    },
+    {
+      "id": 10,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "a0361205249ebd6e3cc7270ca886df92ddf3d4eca027cc939a9e5b279fedfad9",
+      "size_bytes": 44802,
+      "lines_total": 442,
+      "events_parsed": 0,
+      "lines_unrecognized": 442
+    },
+    {
+      "id": 11,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "9d0849b9600fca6a9320a21e190baea1101febc25d1e8bcb9da43f38b6f90752",
+      "size_bytes": 22792,
+      "lines_total": 234,
+      "events_parsed": 13,
+      "lines_unrecognized": 221
+    },
+    {
+      "id": 12,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "0bd8d0be8c0f608d41c9a74d35717b0c3cf157cdf0e2cd17118a3e7d144a83c0",
+      "size_bytes": 39029,
+      "lines_total": 344,
+      "events_parsed": 141,
+      "lines_unrecognized": 203
+    },
+    {
+      "id": 13,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "07443ffcca3477816c37064388e9f7d56fd51a9167d54a7b617fb1e2de2b3536",
+      "size_bytes": 19756,
+      "lines_total": 196,
+      "events_parsed": 0,
+      "lines_unrecognized": 196
+    },
+    {
+      "id": 14,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "ccad5e51515d119dc9c1019f18ee5951f8b0bae6efc61c5e6f85fabdbb008774",
+      "size_bytes": 7239,
+      "lines_total": 72,
+      "events_parsed": 0,
+      "lines_unrecognized": 72
+    },
+    {
+      "id": 15,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "d72354dbeae2e8e4794ba69a0bfe95c8c192a5765fbe11e2c39a07d0cbb74562",
+      "size_bytes": 20025,
+      "lines_total": 196,
+      "events_parsed": 0,
+      "lines_unrecognized": 196
+    },
+    {
+      "id": 16,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "cb3913a6299ad34fa77047a3fb3283e43c587e6bb3239585bec18ef0f9ddb72a",
+      "size_bytes": 7291,
+      "lines_total": 72,
+      "events_parsed": 0,
+      "lines_unrecognized": 72
+    },
+    {
+      "id": 17,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "ded3e39860960ed9dd3be998fcf634976eb49dea3d10ac627f2bf22320d100f7",
+      "size_bytes": 59220,
+      "lines_total": 572,
+      "events_parsed": 11,
+      "lines_unrecognized": 561
+    },
+    {
+      "id": 18,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "21989b0681846e40075b7ce8be8fd084cfe070f352e5c970313d79db5321ab6e",
+      "size_bytes": 22361,
+      "lines_total": 215,
+      "events_parsed": 14,
+      "lines_unrecognized": 201
+    },
+    {
+      "id": 19,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "d71ea7f745494edb1669fff5a2d82ccb5ac0de61c34961ba53e4c8fe004f1c26",
+      "size_bytes": 64334,
+      "lines_total": 615,
+      "events_parsed": 6,
+      "lines_unrecognized": 609
+    },
+    {
+      "id": 20,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "63fff6202c31a9a768e407453dfb1e2ae0886eaf7969b081dbd7732710960ce3",
+      "size_bytes": 84366,
+      "lines_total": 677,
+      "events_parsed": 300,
+      "lines_unrecognized": 377
+    },
+    {
+      "id": 21,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "7ada316583959fbff907468c1fed720ce8a9e8d70ca8eadfdcb35512ab3a5097",
+      "size_bytes": 54320,
+      "lines_total": 584,
+      "events_parsed": 6,
+      "lines_unrecognized": 578
+    },
+    {
+      "id": 22,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "8f30297b5b20773b2a2eb20a9dd8927bea0745a7abd4f7b983f60a697830c746",
+      "size_bytes": 49624,
+      "lines_total": 391,
+      "events_parsed": 9,
+      "lines_unrecognized": 382
+    },
+    {
+      "id": 23,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "5458a0578ebf69c89cb3823d2639a8261b13e4d8b32ae0d88d2a952975cf92d7",
+      "size_bytes": 61093,
+      "lines_total": 614,
+      "events_parsed": 6,
+      "lines_unrecognized": 608
+    },
+    {
+      "id": 24,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "164a723ee8474abebf11be45e8a5766bbe60cf1a1f2b796469933e48960ef75d",
+      "size_bytes": 80627,
+      "lines_total": 675,
+      "events_parsed": 300,
+      "lines_unrecognized": 375
+    },
+    {
+      "id": 25,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "d5d4d803aa50ec1c731c550bb182e3a69be5c50c0ac02c757368a280818daa1d",
+      "size_bytes": 64804,
+      "lines_total": 621,
+      "events_parsed": 6,
+      "lines_unrecognized": 615
+    },
+    {
+      "id": 26,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "9a741bb669d081ce67e874f73393e63d79bf8f84fa2c84b6f2746e7cabd7d1e5",
+      "size_bytes": 85997,
+      "lines_total": 692,
+      "events_parsed": 306,
+      "lines_unrecognized": 386
+    },
+    {
+      "id": 27,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "16bdf5809e35ea61e5293ef5ba756931dc53ede1e85fb43325a7049600ba1442",
+      "size_bytes": 17777,
+      "lines_total": 196,
+      "events_parsed": 0,
+      "lines_unrecognized": 196
+    },
+    {
+      "id": 28,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "1c3326592e21149b4391b4971d6b68eb2cf8b2b7cc460e2367eccf8639e2da07",
+      "size_bytes": 6519,
+      "lines_total": 72,
+      "events_parsed": 0,
+      "lines_unrecognized": 72
+    },
+    {
+      "id": 29,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "202be7a7c66e05ecf4cf768fe7271868da8caa884bcd5d6f4b3e675f0cc20487",
+      "size_bytes": 53964,
+      "lines_total": 554,
+      "events_parsed": 0,
+      "lines_unrecognized": 554
+    },
+    {
+      "id": 30,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "4b46ebac299682c33a5f51589992e5132f68dcdaa700c4da8f2498cd4f316fd9",
+      "size_bytes": 18744,
+      "lines_total": 194,
+      "events_parsed": 0,
+      "lines_unrecognized": 194
+    },
+    {
+      "id": 31,
+      "filename": "auth.log",
+      "source_type": "auth",
+      "sha256": "581068547b1e6d6d3ccd408f28aceb2f915dbc99a0fb27a637b506fda642d8ea",
+      "size_bytes": 63643,
+      "lines_total": 618,
+      "events_parsed": 6,
+      "lines_unrecognized": 612
+    },
+    {
+      "id": 32,
+      "filename": "auth.log.1",
+      "source_type": "auth",
+      "sha256": "b9a49b2e8fc9bb6dfad8c941787c06630c579a03aba8d4a92e102860d27409a7",
+      "size_bytes": 84153,
+      "lines_total": 686,
+      "events_parsed": 303,
+      "lines_unrecognized": 383
+    }
+  ],
+  "events_by_source": {
+    "apache": 423006,
+    "dns": 157124,
+    "auth": 1427,
+    "vpn": 120
+  },
+  "events_total": 581677,
+  "correlation_run": {
+    "id": 9,
+    "investigation_id": 1,
+    "created_at": "2026-11-30T06:27:04Z",
+    "window_seconds": 300,
+    "scope_start": "2022-01-18T11:58:00.000+00:00",
+    "scope_end": "2022-01-18T12:10:00.000+00:00",
+    "events_in_scope": 262,
+    "relationships": 1
+  },
+  "relationships_by_category": {
+    "temporal_association": 1
+  },
+  "events_with_links_shown": 2,
+  "timeline": [
+    {
+      "event_id": 423085,
+      "timestamp_utc": "2022-01-18T11:59:00.000+00:00",
+      "source": "vpn",
+      "description": "VPN connection established for bpotter from 192.168.130.77",
+      "evidence_file": "openvpn.log",
+      "file_sha256": "dc8357ad1a2a4ce9e8963f1eb5eaccdfc106d32de5ae720d052956cedc618722",
+      "line": 5032,
+      "raw_evidence": "2022-01-18 11:59:00 192.168.130.77:34755 [bpotter] Peer Connection Initiated with [AF_INET]192.168.130.77:34755"
+    },
+    {
+      "event_id": 564851,
+      "timestamp_utc": "2022-01-18T11:59:11.000+00:00",
+      "source": "dns",
+      "description": "DNS PTR query for 77.130.168.192.in-addr.arpa",
+      "evidence_file": "dnsmasq.log",
+      "file_sha256": "6068d052ebd72bdea61616bf2dd15ab403b8cea236c265e890d38906fc7a26d6",
+      "line": 178963,
+      "raw_evidence": "Jan 18 11:59:11 dnsmasq[14522]: query[PTR] 77.130.168.192.in-addr.arpa from 172.17.130.196"
+    }
+  ],
+  "top_relationships": [
+    {
+      "id": 720512,
+      "category": "temporal_association",
+      "score": 10,
+      "time_diff_seconds": 11.0,
+      "reason": "Linked by timing only: the second event followed the first by 11 seconds. No shared IP, account or session identifier connects them, so they may be unrelated.",
+      "event_a_id": 423085,
+      "event_b_id": 564851,
+      "a_ts": "2022-01-18T11:59:00.000+00:00",
+      "a_desc": "VPN connection established for bpotter from 192.168.130.77",
+      "b_ts": "2022-01-18T11:59:11.000+00:00",
+      "b_desc": "DNS PTR query for 77.130.168.192.in-addr.arpa"
+    }
+  ],
+  "sufficiency": [
+    {
+      "question": "Was an HTTP request recorded?",
+      "status": "Supported",
+      "evidence": "56 web server records",
+      "missing": ""
+    },
+    {
+      "question": "Was a domain queried, and by which client address?",
+      "status": "Supported",
+      "evidence": "490 DNS query records",
+      "missing": ""
+    },
+    {
+      "question": "Was a VPN connection recorded?",
+      "status": "Supported",
+      "evidence": "1 VPN connection records",
+      "missing": ""
+    },
+    {
+      "question": "Can the account involved be identified?",
+      "status": "Partially supported",
+      "evidence": "0 successful logins, 1 VPN connections",
+      "missing": "No successful authentication records; VPN user names are the only account evidence."
+    },
+    {
+      "question": "Can the order of events across sources be reconstructed?",
+      "status": "Partially supported",
+      "evidence": "3 sources in scope: apache, dns, vpn",
+      "missing": "492 events come from logs without timezone data, so their order against other sources depends on an assumption."
+    },
+    {
+      "question": "Can a direct relationship between events in different sources be established?",
+      "status": "Partially supported",
+      "evidence": "temporal_association: 1",
+      "missing": "Links rest on shared IPs or timing, with no direct identifier such as a session ID."
+    },
+    {
+      "question": "Did an HTTP request result in a successful login?",
+      "status": "Unsupported",
+      "evidence": "Missing web or authentication records",
+      "missing": "Both web and authentication logs are needed."
+    },
+    {
+      "question": "Which exact file was downloaded?",
+      "status": "Partially supported",
+      "evidence": "Requested URLs and response sizes",
+      "missing": "Web logs show requests and byte counts, not file contents or file-transfer logs."
+    }
+  ],
+  "sufficiency_summary": {
+    "Supported": 3,
+    "Partially supported": 4,
+    "Unsupported": 1
+  },
+  "limitations": [
+    "Relationships are correlations from shared identifiers and timing. None proves causality or intent.",
+    "Scores are initial design weights used to rank relationships. They are not probabilities.",
+    "Logs without timezone information were read as UTC, so cross-source ordering depends on that assumption.",
+    "A missing log does not show that an event did not happen. Unsupported means these logs cannot answer it.",
+    "Attack labels come from the AIT dataset and were used only for validation, never for correlation.",
+    "2 of 2 events come from logs without timezone information, so UTC was assumed. Ordering against other sources depends on that assumption and on clock accuracy."
+  ]
+}
