@@ -1,0 +1,29 @@
+{
+  "scope": [
+    "2022-01-18 11:58",
+    "2022-01-18 12:10"
+  ],
+  "window": 300,
+  "relationships": 308,
+  "tp": 0,
+  "fp": 308,
+  "truth_pairs": 2,
+  "truth_found": 0,
+  "fn": 2,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": null,
+  "by_category": {
+    "single_field": {
+      "relationships": 304,
+      "true_positive": 0
+    },
+    "temporal_association": {
+      "relationships": 4,
+      "true_positive": 0
+    }
+  },
+  "labelled_events_in_scope": 155,
+  "labelled_events_linked": 155,
+  "seconds": 0.0008778000483289361
+}

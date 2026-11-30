@@ -69,7 +69,10 @@ CREATE TABLE IF NOT EXISTS relationships (
     reason TEXT NOT NULL,
     UNIQUE (run_id, event_a_id, event_b_id)
 );
-
+CREATE TABLE IF NOT EXISTS event_labels (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    labels TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_rel_run ON relationships (run_id);
 CREATE INDEX IF NOT EXISTS idx_rel_a ON relationships (event_a_id);
 CREATE INDEX IF NOT EXISTS idx_rel_b ON relationships (event_b_id);
