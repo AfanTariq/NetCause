@@ -6,24 +6,27 @@ Other DB: $env:NETCAUSE_DB="netcause_demo.db"; python app.py
 """
 import json
 import os
-import time
 import tempfile
-from flask import send_file
-from core.evidence_sufficiency import assess, summarize
-from reports.report_generator import build_report, write_json, write_pdf
-from flask import Flask, abort, g, redirect, render_template, request, url_for
+import time
+
+from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
+                   send_file, url_for)
 from jinja2 import DictLoader
 from werkzeug.utils import secure_filename
 
 from core.config import DEFAULT_DB_PATH, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
 from core.correlation import latest_run_id, list_runs, run_correlation
+from core.evidence_sufficiency import assess, summarize
 from core.graph_builder import build_graph
 from core.importer import import_evidence_file
-from core.timeline import (build_timeline, count_events, get_event, get_event_links,
-                           query_events, timezone_note)
+from core.sufficiency_view import enrich
+from core.timeline import (activity_buckets, annotate_order, build_timeline, count_events,
+                           get_event, get_event_links, previous_event_gap, query_events,
+                           timezone_note)
 from core.timeutil import to_bound
 from database import db
 from parsers import PARSERS
+from reports.report_generator import build_report, write_json, write_pdf
 from ui.graph_view import render_graph_html
 
 DB_PATH = os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
@@ -36,44 +39,61 @@ _c = db.connect(DB_PATH)
 db.init_db(_c)
 _c.close()
 
+CAT_NOTES = {
+    "direct_identifier": "A shared identifier, such as a VPN tunnel address, links the records.",
+    "multi_field": "More than one attribute matches, for example IP and account.",
+    "single_field": "One attribute matches, usually an IP address.",
+    "temporal_association": "Timing only. No shared identifier, so the events may be unrelated.",
+}
+
 TEMPLATES = {
-"base.html": """<!doctype html>
-<html><head><meta charset="utf-8"><title>NetCause</title>
-<style>
-body{font-family:system-ui,Segoe UI,sans-serif;margin:0;background:#f5f6f8;color:#1f2933}
-header{background:#14213d;color:#fff;padding:10px 20px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
-header a{color:#cfd8ff;text-decoration:none;margin-right:14px}
-main{padding:20px;max-width:1400px;margin:auto}
-table{border-collapse:collapse;width:100%;background:#fff}
-th,td{border-bottom:1px solid #e3e6ea;padding:6px 8px;text-align:left;font-size:13px;vertical-align:top}
-th{background:#eef1f5}
-.badge{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px}
-.b-apache{background:#3b82f6}.b-auth{background:#10b981}.b-dns{background:#f59e0b}.b-vpn{background:#8b5cf6}
-.b-suricata{background:#475569}.b-firewall{background:#0ea5e9}
-.card{background:#fff;padding:14px;border-radius:6px;margin-bottom:16px}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-.filters input,.filters select{padding:5px}
-pre{background:#101820;color:#e6edf3;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all}
-.bar{background:#3b82f6;height:14px}
-.note{background:#fff7e0;border:1px solid #f0d58a;padding:8px;border-radius:6px;margin-bottom:12px}
-.mono{font-family:Consolas,monospace;font-size:12px}
-</style></head><body>
-<header><b>NetCause</b>
+"base.html": """{% macro icon(n) %}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{% if n == 'home' %}<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
+{% elif n == 'list' %}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+{% elif n == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{% elif n == 'graph' %}<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l4 8M17 10l-4 6"/>
+{% elif n == 'upload' %}<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>
+{% elif n == 'check' %}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>
+{% elif n == 'file' %}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/>
+{% endif %}</svg>{% endmacro %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetCause</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='netcause.css') }}">
+</head><body>
+<div class="shell">
+<aside class="side">
+<div class="brand">NetCause<small>Incident reconstruction</small></div>
 <nav>
-<a href="{{ url_for('overview', inv=inv) }}">Overview</a>
-<a href="{{ url_for('events', inv=inv) }}">Events</a>
-<a href="{{ url_for('timeline', inv=inv) }}">Timeline</a>
-<a href="{{ url_for('graph', inv=inv) }}">Graph</a>
-<a href="{{ url_for('import_page', inv=inv) }}">Import</a>
-<a href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency</a>
-<a href="{{ url_for('report_page', inv=inv) }}">Report</a>
+<div class="nav-group">Investigation</div>
+<a class="nav-item {{ 'active' if request.endpoint == 'overview' }}" href="{{ url_for('overview', inv=inv) }}">{{ icon('home') }}Overview</a>
+<div class="nav-group">Evidence</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('events', 'event_detail') }}" href="{{ url_for('events', inv=inv) }}">{{ icon('list') }}Events</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'timeline' }}" href="{{ url_for('timeline', inv=inv) }}">{{ icon('clock') }}Timeline</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'import_page' }}" href="{{ url_for('import_page', inv=inv) }}">{{ icon('upload') }}Import</a>
+<div class="nav-group">Analysis</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('graph', 'graph_frame') }}" href="{{ url_for('graph', inv=inv) }}">{{ icon('graph') }}Graph</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'sufficiency' }}" href="{{ url_for('sufficiency', inv=inv) }}">{{ icon('check') }}Sufficiency</a>
+<div class="nav-group">Output</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('report_page', 'report_download') }}" href="{{ url_for('report_page', inv=inv) }}">{{ icon('file') }}Report</a>
 </nav>
-<form method="get" action="{{ request.path }}" style="margin-left:auto">
-<select name="inv" onchange="this.form.submit()">
+</aside>
+<div class="content">
+<div class="topbar">
+{% if inv %}
+<span class="chip"><b>{{ inv }}</b></span>
+<span class="chip">ID {{ inv_id }}</span>
+<span class="chip">Run {{ ctx_run or 'none' }}</span>
+{% for s in ctx_sources %}<span class="badge b-{{ s }}">{{ s }}</span>{% endfor %}
+{% endif %}
+<span class="grow"></span>
+<form method="get" action="{{ request.path }}" style="margin:0">
+<select name="inv" onchange="this.form.submit()" aria-label="Investigation">
 {% for i in invs %}<option {{ 'selected' if i['name'] == inv }}>{{ i['name'] }}</option>{% endfor %}
 </select></form>
-</header>
-<main>{% block body %}{% endblock %}</main></body></html>
+</div>
+<main>{% block body %}{% endblock %}</main>
+</div></div></body></html>
 
 {% macro filter_form(action, f, sources, inv, runs=none) %}
 <form method="get" action="{{ action }}" class="filters">
@@ -91,70 +111,182 @@ pre{background:#101820;color:#e6edf3;padding:10px;border-radius:6px;white-space:
 <label><input type="checkbox" name="linked" value="1" {{ 'checked' if f.get('linked') }}> only linked events</label>
 {% endif %}
 <button>Filter</button></form>
+{% endmacro %}
+
+{% macro pager(endpoint, args, page, pages) %}
+{% if pages > 1 %}<nav class="pager" aria-label="Pagination">
+{% if page > 1 %}<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=1)) }}">First</a>
+<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=page - 1)) }}">Previous</a>{% endif %}
+<span class="muted">Page {{ page }} of {{ pages }}</span>
+{% if page < pages %}<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=page + 1)) }}">Next</a>
+<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=pages)) }}">Last</a>{% endif %}
+</nav>{% endif %}
 {% endmacro %}""",
 
 "overview.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Investigation: {{ inv }}</h2>
+<h1>Investigation overview</h1>
+<p class="sub">{{ inv }}
+{% if stats['n'] %} &middot; {{ stats['n'] }} events from <span class="mono">{{ (stats['first'] or '')[:19].replace('T', ' ') }}</span> to <span class="mono">{{ (stats['last'] or '')[:19].replace('T', ' ') }}</span> (UTC){% endif %}</p>
 {% if request.args.get('error') %}<div class="note">{{ request.args.get('error') }}</div>{% endif %}
-<div class="card"><b>{{ stats['n'] }}</b> events &nbsp; from <span class="mono">{{ stats['first'] }}</span> to <span class="mono">{{ stats['last'] }}</span></div>
+
+<div class="stats">
+<div class="stat"><div class="k">Evidence files</div><div class="v">{{ files|length }}</div><div class="s">{{ unrecognized }} lines not parsed</div></div>
+<div class="stat"><div class="k">Normalized events</div><div class="v">{{ stats['n'] }}</div><div class="s">{{ cov|length }} log sources</div></div>
+<div class="stat"><div class="k">Relationships</div><div class="v">{{ rel_total }}</div><div class="s">{{ 'run ' ~ run_id if run_id else 'no run yet' }}</div></div>
+<div class="stat"><div class="k">Questions evaluated</div><div class="v">{{ items|length }}</div><div class="s">{{ summary['Supported'] }} supported</div></div>
+<div class="stat"><div class="k">Partially supported</div><div class="v">{{ summary['Partially supported'] }}</div><div class="s">key information missing</div></div>
+<div class="stat"><div class="k">Unsupported</div><div class="v">{{ summary['Unsupported'] }}</div><div class="s">logs cannot answer</div></div>
+</div>
+
+<div class="links">
+<a class="btn" href="{{ url_for('events', inv=inv) }}">Events</a>
+<a class="btn ghost" href="{{ url_for('timeline', inv=inv) }}">Timeline</a>
+<a class="btn ghost" href="{{ url_for('graph', inv=inv) }}">Graph</a>
+<a class="btn ghost" href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency</a>
+<a class="btn ghost" href="{{ url_for('report_page', inv=inv) }}">Report</a>
+</div>
+
+<div class="card"><h3>Event activity per {{ unit }} (UTC)</h3>
+{% if hours %}<div class="chart">{% for h in hours %}<div class="col" title="{{ h.label }}: {{ h.n }} events" style="height:{{ h.pct }}%"></div>{% endfor %}</div>
+<div class="axis"><span>{{ hours[0].label }}</span><span>{{ hours[-1].label }}</span></div>
+<p class="muted" style="margin:8px 0 0;font-size:12px">Bar height is linear, so one very busy {{ unit }} (for example a directory scan) can flatten the rest.</p>
+{% else %}<p class="muted">No events imported yet.</p>{% endif %}</div>
+
+<div class="grid2">
 <div class="card"><h3>Events by source</h3>
-<table>{% for s in by_source %}<tr><td style="width:100px"><span class="badge b-{{ s['source_type'] }}">{{ s['source_type'] }}</span></td>
-<td style="width:100px">{{ s['n'] }}</td><td><div class="bar" style="width:{{ (s['n'] / maxn * 100)|round }}%"></div></td></tr>{% endfor %}</table></div>
+{% for c in cov %}<div class="row-bar"><span><span class="badge b-{{ c.source }}">{{ c.source }}</span></span><span>{{ c.events }}</span>
+<div><div class="bar b-{{ c.source }}" style="width:{{ [(c.events / maxn * 100)|round, 1]|max }}%"></div></div></div>{% endfor %}</div>
+
+<div class="card"><h3>Relationships{% if run_id %} (run {{ run_id }}){% endif %}</h3>
+{% if rel_cats %}<table><tr><th>Category</th><th>Count</th><th>Meaning</th></tr>
+{% for k, n in rel_cats.items() %}<tr><td>{{ k }}</td><td>{{ n }}</td><td>{{ cat_notes.get(k, '') }}</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px;margin:8px 0 0">Scores rank relationships. They are not probabilities of causality.</p>
+{% else %}<p class="muted">No correlation run yet. Use the form below.</p>{% endif %}</div>
+</div>
+
+<div class="card"><h3>Evidence coverage</h3>
+<table><tr><th>Source</th><th>Files</th><th>Events</th><th>First event (UTC)</th><th>Last event (UTC)</th><th>Events with assumed timezone</th></tr>
+{% for c in cov %}<tr><td><span class="badge b-{{ c.source }}">{{ c.source }}</span></td><td>{{ c.files }}</td><td>{{ c.events }}</td>
+<td class="mono">{{ (c.first or '')[:19].replace('T', ' ') }}</td><td class="mono">{{ (c.last or '')[:19].replace('T', ' ') }}</td><td>{{ c.tz }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h3>Evidence gaps (from the answerability rules)</h3>
+{% set gaps = items|rejectattr('status', 'equalto', 'Supported')|list %}
+{% if gaps %}<table><tr><th>Question</th><th>Result</th><th>Why</th></tr>
+{% for i in gaps %}<tr><td>{{ i.question }}</td><td><span class="pill {{ 'part' if i.status == 'Partially supported' else 'no' }}">{{ i.status }}</span></td><td>{{ i.missing }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Every evaluated question is supported.</p>{% endif %}
+<p style="margin:10px 0 0"><a href="{{ url_for('sufficiency', inv=inv, run=run_id) }}">Open the full assessment</a></p></div>
+
 <div class="card"><h3>Run correlation</h3>
 <form method="post" action="{{ url_for('correlate_route') }}" class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">
 Window <select name="window"><option value="60">1 min</option><option value="300" selected>5 min</option><option value="900">15 min</option><option value="1800">30 min</option></select>
-<input name="start" placeholder="scope start 2022-01-15 06:00"><input name="end" placeholder="scope end">
-{% for s in by_source %}<label><input type="checkbox" name="sources" value="{{ s['source_type'] }}" checked> {{ s['source_type'] }}</label>{% endfor %}
+<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end 2022-01-18 12:10">
+{% for c in cov %}<label><input type="checkbox" name="sources" value="{{ c.source }}" checked> {{ c.source }}</label>{% endfor %}
 <button>Run</button></form>
-<p>Large investigations need a start and end. Correlating hundreds of thousands of events at once is slow and produces too many links to read.</p>
-{% if runs %}<table><tr><th>Run</th><th>Created</th><th>Window</th><th>Scope</th><th>Events</th><th>Relationships</th><th></th></tr>
+<p class="muted" style="margin:0">Large investigations need a start and end. Type full times such as 2022-01-18 12:10 in both boxes.</p>
+{% if runs %}<table style="margin-top:12px"><tr><th>Run</th><th>Created</th><th>Window</th><th>Scope</th><th>Events</th><th>Relationships</th><th></th></tr>
 {% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.window_seconds }}s</td>
 <td class="mono">{{ r.scope_start or 'all' }} to {{ r.scope_end or 'all' }}</td><td>{{ r.events_in_scope }}</td><td>{{ r.relationships }}</td>
-<td><a href="{{ url_for('timeline', inv=inv, run=r.id, linked=1) }}">timeline</a> | <a href="{{ url_for('graph', inv=inv, run=r.id) }}">graph</a></td></tr>{% endfor %}</table>{% endif %}</div>
-<div class="card"><h3>Evidence files and integrity hashes</h3>
-<table><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Lines</th><th>Events</th><th>Unrecognized</th></tr>
+<td><a href="{{ url_for('timeline', inv=inv, run=r.id, linked=1) }}">timeline</a> &middot; <a href="{{ url_for('graph', inv=inv, run=r.id) }}">graph</a></td></tr>{% endfor %}</table>{% endif %}</div>
+
+<div class="card"><details><summary>Evidence files and integrity hashes ({{ files|length }})</summary>
+<table style="margin-top:10px"><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Lines</th><th>Events</th><th>Unrecognized</th></tr>
 {% for f in files %}<tr><td>{{ f['filename'] }}</td><td>{{ f['source_type'] }}</td><td class="mono" title="{{ f['sha256'] }}">{{ f['sha256'][:24] }}...</td>
-<td>{{ f['lines_total'] }}</td><td>{{ f['events_parsed'] }}</td><td>{{ f['lines_unrecognized'] }}</td></tr>{% endfor %}</table></div>
+<td>{{ f['lines_total'] }}</td><td>{{ f['events_parsed'] }}</td><td>{{ f['lines_unrecognized'] }}</td></tr>{% endfor %}</table></details></div>
 {% endblock %}""",
 
 "events.html": """{% extends "base.html" %}
-{% from "base.html" import filter_form %}
+{% from "base.html" import pager %}
 {% block body %}
-<h2>Event explorer</h2>
-{{ filter_form(url_for('events'), args, sources, inv) }}
-<p>{{ total }} matching events. Page {{ page }}.
-{% if page > 1 %}<a href="{{ url_for('events', **dict(args, inv=inv, page=page - 1)) }}">previous</a>{% endif %}
-{% if page * 100 < total %}<a href="{{ url_for('events', **dict(args, inv=inv, page=page + 1)) }}">next</a>{% endif %}</p>
-<table><tr><th>ID</th><th>Time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th></tr>
-{% for e in events %}<tr>
-<td><a href="{{ url_for('event_detail', event_id=e.id, inv=inv) }}">{{ e.id }}</a></td>
-<td class="mono">{{ e.timestamp[:19].replace('T', ' ') }}{{ '*' if e.tz_assumed }}</td>
+<h1>Events</h1>
+<p class="sub">{{ total }} matching events{% if total %}, showing {{ (page - 1) * size + 1 }} to {{ [page * size, total]|min }}{% endif %}. Select a row to inspect the original record.</p>
+<form method="get" class="card filterbox">
+<input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>Search description<input name="q" value="{{ request.args.get('q', '') }}" placeholder="text in description"></label>
+<label>Event type<select name="etype"><option value="">all</option>{% for t in etypes %}<option {{ 'selected' if request.args.get('etype') == t }}>{{ t }}</option>{% endfor %}</select></label>
+<label>IP address<input name="ip" value="{{ request.args.get('ip', '') }}" placeholder="source or destination"></label>
+<label>Username<input name="user" value="{{ request.args.get('user', '') }}"></label>
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select></label>
+<label>Rows per page<select name="size">{% for s in (25, 50, 100, 200) %}<option {{ 'selected' if size == s }}>{{ s }}</option>{% endfor %}</select></label>
+</div>
+<div class="filters"><b>Sources</b>
+{% for s in sources %}<label class="opt"><input type="checkbox" name="source" value="{{ s }}" {{ 'checked' if s in sel_sources }}><span class="badge b-{{ s }}">{{ s }}</span></label>{% endfor %}
+<label class="opt"><input type="checkbox" name="linked" value="1" {{ 'checked' if request.args.get('linked') }}> only events with relationships (selected run)</label>
+<button>Apply</button><a class="btn ghost" href="{{ url_for('events', inv=inv) }}">Reset</a></div>
+</form>
+{% if events %}
+<div class="split"><div>
+<table><thead><tr><th>Time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th></tr></thead><tbody>
+{% for e in events %}<tr data-id="{{ e.id }}" tabindex="0">
+<td class="mono">{{ e.timestamp[:19].replace('T', ' ') }}{% if e.tz_assumed %}<span class="flag" title="No timezone in the source log. UTC assumed.">TZ</span>{% endif %}</td>
 <td><span class="badge b-{{ e.source_type }}">{{ e.source_type }}</span></td><td>{{ e.event_type }}</td>
-<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td>{{ e.description[:110] }}</td></tr>{% endfor %}</table>
-<p>* no timezone in the source log, UTC assumed.</p>
+<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:100] }}</td></tr>{% endfor %}
+</tbody></table>
+{{ pager('events', args, page, pages) }}
+</div>
+<aside id="panel" class="panel" data-inv="{{ inv }}" data-run="{{ run_id or '' }}"><p class="muted">Select an event to see its normalized fields, original record, provenance and relationships.</p></aside></div>
+{% else %}<div class="card empty"><b>No events match these filters.</b><p>Widen the time range, clear a filter, or <a href="{{ url_for('events', inv=inv) }}">reset</a>.</p></div>{% endif %}
+<script src="{{ url_for('static', filename='netcause.js') }}"></script>
 {% endblock %}""",
 
 "timeline.html": """{% extends "base.html" %}
-{% from "base.html" import filter_form %}
+{% from "base.html" import pager %}
 {% block body %}
-<h2>Incident timeline</h2>
-{{ filter_form(url_for('timeline'), request.args, sources, inv, runs) }}
-<p>{{ total }} matching events, showing the first {{ events|length }} in time order.
-{% if not run_id %}No correlation run exists yet. Create one on the Overview page.{% else %}Relationships from run {{ run_id }}.{% endif %}</p>
-{% if note %}<div class="note">{{ note }}</div>{% endif %}
-<table><tr><th>Time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th><th>Links</th></tr>
-{% for e in events %}<tr>
-<td class="mono"><a href="{{ url_for('event_detail', event_id=e.id, inv=inv, run=run_id) }}">{{ e.timestamp[:19].replace('T', ' ') }}{{ '*' if e.tz_assumed }}</a></td>
+<h1>Timeline</h1>
+<p class="sub">{{ total }} events in scope, in time order. Click a bar to zoom into that period, or click a row to inspect it.</p>
+<form method="get" class="card filterbox">
+<input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+<label>Search description<input name="q" value="{{ request.args.get('q', '') }}"></label>
+<label>IP address<input name="ip" value="{{ request.args.get('ip', '') }}"></label>
+<label>Username<input name="user" value="{{ request.args.get('user', '') }}"></label>
+<label>Event type<select name="etype"><option value="">all</option>{% for t in etypes %}<option {{ 'selected' if request.args.get('etype') == t }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select></label>
+</div>
+<div class="filters"><b>Sources</b>
+{% for s in sources %}<label class="opt"><input type="checkbox" name="source" value="{{ s }}" {{ 'checked' if s in sel_sources }}><span class="badge b-{{ s }}">{{ s }}</span></label>{% endfor %}
+<label class="opt"><input type="checkbox" name="linked" value="1" {{ 'checked' if request.args.get('linked') }}> only events with relationships</label>
+<button>Apply</button><a class="btn ghost" href="{{ url_for('timeline', inv=inv, run=run_id) }}">Reset</a></div>
+</form>
+
+{% if chart %}
+<div class="card"><h3>Activity per {{ chart.unit }} (UTC)</h3>
+<div class="tl-chart">{% for b in chart.bars %}<a class="tl-col" href="{{ b.url }}" title="{{ b.label }}: {{ b.total }} events">{% if b.total %}<div class="tl-stack" style="height:{{ b.pct }}%">{% for p in b.parts %}<div class="seg b-{{ p.source }}" style="height:{{ p.share }}%"></div>{% endfor %}</div>{% endif %}</a>{% endfor %}</div>
+<div class="axis"><span>{{ chart.bars[0].label }}</span><span>{{ chart.bars[-1].label }}</span></div>
+<p class="muted" style="margin:8px 0 0;font-size:12px">{% for s in chart.sources %}<span class="badge b-{{ s }}">{{ s }}</span> {% endfor %}
+&middot; Scale: {% if request.args.get('scale') == 'log' %}logarithmic. <a href="{{ url_for('timeline', **dict(args, scale='linear')) }}">Switch to linear</a>{% else %}linear (one very busy {{ chart.unit }} flattens the rest). <a href="{{ url_for('timeline', **dict(args, scale='log')) }}">Switch to logarithmic</a>{% endif %}</p></div>
+<details class="card"><summary>How to read the markers</summary>
+<p><span class="flag">TZ</span> The source log has no timezone, so UTC was assumed. Its position against other sources is uncertain.</p>
+<p><span class="flag warn">ORDER</span> The record is earlier than the previous parsed record in the same file. Some services log the request start time or buffer writes, so this can be normal. NetCause does not change timestamps and does not estimate corrected ones.</p></details>
+<p class="muted">On this page: {{ tz_count }} events with an assumed timezone, {{ order_count }} out of order within their file.{% if note %} {{ note }}{% endif %}</p>
+{% endif %}
+
+{% if events %}
+<div class="split"><div>
+<table><thead><tr><th>Time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th><th>Links</th></tr></thead><tbody>
+{% for e in events %}<tr data-id="{{ e.id }}" tabindex="0" class="{{ 'anomaly' if e.order_anomaly }}">
+<td class="mono">{{ e.timestamp[:19].replace('T', ' ') }}{% if e.tz_assumed %}<span class="flag" title="No timezone in the log. UTC assumed.">TZ</span>{% endif %}{% if e.order_anomaly %}<span class="flag warn" title="Earlier than the previous record in the same file by {{ (-e.order_gap)|round(1) }} s">ORDER</span>{% endif %}</td>
 <td><span class="badge b-{{ e.source_type }}">{{ e.source_type }}</span></td><td>{{ e.event_type }}</td>
-<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td>{{ e.description[:100] }}</td>
-<td title="{{ e.links[0].reason if e.links }}">{{ e.links|length or '' }}</td></tr>{% endfor %}</table>
+<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:90] }}</td>
+<td title="{{ e.links[0].reason if e.links }}">{{ e.links|length or '' }}</td></tr>{% endfor %}
+</tbody></table>
+{{ pager('timeline', args, page, pages) }}
+</div>
+<aside id="panel" class="panel" data-inv="{{ inv }}" data-run="{{ run_id or '' }}"><p class="muted">Select an event to see its record, provenance and related evidence. Related events open in this panel.</p></aside></div>
+{% else %}<div class="card empty"><b>No events in this time range or filter.</b><p><a href="{{ url_for('timeline', inv=inv, run=run_id) }}">Reset the timeline</a></p></div>{% endif %}
+<script src="{{ url_for('static', filename='netcause.js') }}"></script>
 {% endblock %}""",
 
 "event.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Event {{ ev.id }}</h2>
+<h1>Event {{ ev.id }}</h1>
+<p class="sub"><a href="javascript:history.back()">Back</a></p>
 <div class="card"><table>
 <tr><th>Timestamp (UTC)</th><td class="mono">{{ ev.timestamp }}{% if ev.tz_assumed %} (no timezone in the source log, UTC assumed){% endif %}</td></tr>
 <tr><th>Source</th><td>{{ ev.source_type }}</td></tr><tr><th>Event type</th><td>{{ ev.event_type }}</td></tr>
@@ -176,21 +308,22 @@ Window <select name="window"><option value="60">1 min</option><option value="300
 
 "graph.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Relationship graph</h2>
+<h1>Relationship graph</h1>
+<p class="sub">Choose a correlation run. The server loads the highest-scoring relationships up to the limit. Enter an IP to load every relationship for that address.</p>
 <form method="get" class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">
-<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if args.get('run') == r.id|string }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select>
-min score <input name="min_score" size="4" value="{{ args.get('min_score', 0) }}">
-IP <input name="ip" value="{{ args.get('ip', '') }}">
-max links <input name="max" size="4" value="{{ args.get('max', 150) }}">
-<button>Apply</button></form>
-{% if runs %}<iframe src="{{ url_for('graph_frame', **args) }}" style="width:100%;height:75vh;border:1px solid #ccc;background:#fff"></iframe>
-{% else %}<p>No correlation run yet. Create one on the Overview page.</p>{% endif %}
+<label>Run <select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if args.get('run') == r.id|string }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
+<label>Min score <input name="min_score" size="4" value="{{ args.get('min_score', 0) }}"></label>
+<label>IP <input name="ip" value="{{ args.get('ip', '') }}" placeholder="optional"></label>
+<label>Max links <input name="max" size="5" value="{{ args.get('max', 150) }}"></label>
+<button>Load</button></form>
+{% if runs %}<iframe src="{{ url_for('graph_frame', **args) }}" title="Relationship graph" style="width:100%;height:calc(100vh - 250px);min-height:560px;border:1px solid #e2e8f0;border-radius:6px;background:#fff"></iframe>
+{% else %}<div class="card"><p>No correlation run yet. Create one on the Overview page.</p></div>{% endif %}
 {% endblock %}""",
 
 "import.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Import evidence</h2>
+<h1>Import evidence</h1>
 <div class="card"><form method="post" enctype="multipart/form-data">
 <p>Investigation name <input name="inv_name" value="{{ inv or 'Investigation-001' }}"> &nbsp;
 Source <select name="source"><option value="">auto-detect</option>{% for p in parsers %}<option>{{ p }}</option>{% endfor %}</select> &nbsp;
@@ -201,27 +334,72 @@ Year for syslog timestamps <input name="year" size="5" value="{{ year }}"></p>
 {% for r in results %}<tr><td>{{ r.path.split('\\\\')[-1] }}</td><td>{{ r.status }} {{ r.error or '' }}</td><td>{{ r.source_type or '' }}</td>
 <td>{{ r.events or '' }}</td><td>{{ r.lines or '' }}</td><td class="mono">{{ (r.sha256 or '')[:20] }}</td></tr>{% endfor %}</table>{% endif %}
 {% endblock %}""",
+
 "sufficiency.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Evidence sufficiency</h2>
-<form method="get" class="filters"><input type="hidden" name="inv" value="{{ inv }}">
-<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }}</option>{% endfor %}</select>
-<input name="start" placeholder="start 2022-01-18 11:58" value="{{ request.args.get('start', '') }}">
-<input name="end" placeholder="end" value="{{ request.args.get('end', '') }}"><button>Assess</button></form>
-<div class="card">{{ summary }}</div>
-<table><tr><th>Question</th><th>Result</th><th>Evidence</th><th>Limit</th></tr>
-{% for i in items %}<tr><td>{{ i.question }}</td><td><b>{{ i.status }}</b></td><td>{{ i.evidence }}</td><td>{{ i.missing }}</td></tr>{% endfor %}</table>
-<p>Unsupported means these logs cannot answer the question. It does not mean the event did not happen.</p>
+{% set cls = {'Supported': 'ok', 'Partially supported': 'part', 'Unsupported': 'no'} %}
+<h1>Forensic question answerability</h1>
+<p class="sub">Which investigative questions the imported logs can answer. The rules are fixed and shown for each question. Unsupported means these logs cannot answer it. It never means the event did not happen.</p>
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+</div><button>Assess</button></form>
+
+<div class="stats">
+<div class="stat"><div class="k">Questions evaluated</div><div class="v">{{ items|length }}</div></div>
+<div class="stat"><div class="k">Supported</div><div class="v">{{ summary['Supported'] }}</div></div>
+<div class="stat"><div class="k">Partially supported</div><div class="v">{{ summary['Partially supported'] }}</div></div>
+<div class="stat"><div class="k">Unsupported</div><div class="v">{{ summary['Unsupported'] }}</div></div>
+</div>
+<div class="sbar" title="Supported / partial / unsupported">
+<div style="width:{{ summary['Supported'] / items|length * 100 }}%;background:#16a34a"></div>
+<div style="width:{{ summary['Partially supported'] / items|length * 100 }}%;background:#d97706"></div>
+<div style="width:{{ summary['Unsupported'] / items|length * 100 }}%;background:#dc2626"></div></div>
+
+<div class="card" style="margin-top:16px"><h3>Evidence in scope</h3>
+{% if coverage %}<table><tr><th>Source</th><th>Events</th></tr>{% for c in coverage %}<tr><td><span class="badge b-{{ c.source_type }}">{{ c.source_type }}</span></td><td>{{ c.n }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No events in this scope.</p>{% endif %}</div>
+
+<div class="filters">
+<input id="qsearch" placeholder="Search questions" aria-label="Search questions">
+<select id="qcat" aria-label="Category"><option value="">all categories</option>{% for c in cats %}<option>{{ c }}</option>{% endfor %}</select>
+<button class="btn ghost qstatus on" data-status="">All</button>
+<button class="btn ghost qstatus" data-status="Supported">Supported</button>
+<button class="btn ghost qstatus" data-status="Partially supported">Partial</button>
+<button class="btn ghost qstatus" data-status="Unsupported">Unsupported</button>
+<span id="qcount" class="muted"></span></div>
+
+<div id="qlist">
+{% for i in items %}<details class="qitem" data-status="{{ i.status }}" data-cat="{{ i.category }}" data-text="{{ (i.question ~ ' ' ~ i.evidence ~ ' ' ~ i.missing)|lower }}">
+<summary><span class="pill {{ cls[i.status] }}">{{ i.status }}</span> <b>{{ i.question }}</b> <span class="tag">{{ i.category }}</span></summary>
+<div class="qbody"><table>
+<tr><th>Evidence found</th><td>{{ i.evidence }}</td></tr>
+<tr><th>Missing or limiting</th><td>{{ i.missing or 'The rules found nothing limiting.' }}</td></tr>
+<tr><th>Evidence needed</th><td>{{ i.requires }}</td></tr>
+<tr><th>Rule applied</th><td>{{ i.rule }}</td></tr></table>
+{% if i.refs %}<h3 style="margin-top:12px">Sample matching events (first three stored)</h3><ul style="list-style:none;padding:0;margin:0">
+{% for r in i.refs %}<li><a href="{{ url_for('event_detail', event_id=r.id, inv=inv, run=run_id) }}">#{{ r.id }}</a> <span class="badge b-{{ r.source_type }}">{{ r.source_type }}</span> <span class="mono">{{ r.timestamp[:19].replace('T', ' ') }}</span> {{ r.description[:90] }}</li>{% endfor %}</ul>{% endif %}
+{% if i.rel_refs %}<h3 style="margin-top:12px">Strongest relationships in the selected run</h3><ul style="list-style:none;padding:0;margin:0">
+{% for r in i.rel_refs %}<li>{{ r.category }} (score {{ r.score }}): <a href="{{ url_for('event_detail', event_id=r.event_a_id, inv=inv, run=run_id) }}">#{{ r.event_a_id }}</a> {{ r.a[:50] }} &rarr; <a href="{{ url_for('event_detail', event_id=r.event_b_id, inv=inv, run=run_id) }}">#{{ r.event_b_id }}</a> {{ r.b[:50] }}</li>{% endfor %}</ul>{% endif %}
+</div></details>{% endfor %}</div>
+
+<details class="card"><summary>Methodology</summary>
+<p>Each question has a fixed rule over the events in scope (shown above). There is no numeric score and no probability. The status comes from which sources, event types and relationship categories exist.</p>
+<p>The rules look at what each log type actually records. For example, web logs record URLs and byte counts, so the file-download question can never be fully Supported from them.</p>
+<p>A missing log is a limit of the evidence, not proof that nothing happened. Relationship-based questions depend on the correlation run you select.</p></details>
+<script src="{{ url_for('static', filename='netcause.js') }}"></script>
 {% endblock %}""",
 
 "report.html": """{% extends "base.html" %}
 {% block body %}
-<h2>Forensic report</h2>
+<h1>Forensic report</h1>
 {% if request.args.get('error') %}<div class="note">{{ request.args.get('error') }}</div>{% endif %}
 <div class="card"><form method="get" action="{{ url_for('report_download') }}" class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">
 Run <select name="run">{% for r in runs %}<option value="{{ r.id }}">run {{ r.id }}</option>{% endfor %}</select>
-<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end">
+<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end 2022-01-18 12:10">
 Format <select name="fmt"><option value="pdf">PDF</option><option value="json">JSON</option></select>
 <button>Generate and download</button></form>
 <p>The report lists evidence files with SHA-256 hashes, relationships with reasons, the sufficiency assessment and the limitations. It uses the words correlated and associated, never proven.</p></div>
@@ -229,6 +407,8 @@ Format <select name="fmt"><option value="pdf">PDF</option><option value="json">J
 }
 app.jinja_env.loader = DictLoader(TEMPLATES)
 
+
+# ---------------------------------------------------------------- request setup
 
 @app.before_request
 def load_context():
@@ -249,8 +429,17 @@ def close_conn(exc):
 
 @app.context_processor
 def inject():
-    return {"inv": getattr(g, "inv_name", None), "invs": getattr(g, "invs", [])}
+    ctx = {"inv": getattr(g, "inv_name", None), "invs": getattr(g, "invs", []),
+           "inv_id": getattr(g, "inv_id", None), "ctx_run": None, "ctx_sources": []}
+    if ctx["inv_id"] is not None and getattr(g, "conn", None) is not None:
+        ctx["ctx_run"] = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+        ctx["ctx_sources"] = [r["source_type"] for r in g.conn.execute(
+            "SELECT DISTINCT source_type FROM evidence_files WHERE investigation_id = ? ORDER BY source_type",
+            (g.inv_id,))]
+    return ctx
 
+
+# ---------------------------------------------------------------- helpers
 
 def need_inv():
     return redirect(url_for("import_page")) if g.inv_id is None else None
@@ -264,7 +453,7 @@ def bound(value):
 
 
 def csv(key):
-    raw = request.args.get(key, "").strip()
+    raw = ",".join(request.args.getlist(key))
     return [x.strip() for x in raw.split(",") if x.strip()] or None
 
 
@@ -278,17 +467,62 @@ def source_names():
     return [r["source_type"] for r in db.count_events_by_source(g.conn, g.inv_id)]
 
 
+def event_type_names():
+    return [r["event_type"] for r in g.conn.execute(
+        "SELECT DISTINCT event_type FROM events WHERE investigation_id = ? ORDER BY event_type", (g.inv_id,))]
+
+
+def page_args():
+    a = request.args.to_dict(flat=False)
+    a["inv"] = [g.inv_name]
+    return a
+
+
+# ---------------------------------------------------------------- routes
+
 @app.route("/")
 def overview():
     if (r := need_inv()):
         return r
-    by_source = db.count_events_by_source(g.conn, g.inv_id)
-    stats = g.conn.execute("SELECT COUNT(*) AS n, MIN(timestamp) AS first, MAX(timestamp) AS last "
-                           "FROM events WHERE investigation_id = ?", (g.inv_id,)).fetchone()
-    return render_template("overview.html", stats=stats, by_source=by_source,
-                           maxn=max([s["n"] for s in by_source] or [1]),
-                           files=db.list_evidence_files(g.conn, g.inv_id),
-                           runs=list_runs(g.conn, g.inv_id))
+    files = db.list_evidence_files(g.conn, g.inv_id)
+    files_by_src = {}
+    for f in files:
+        files_by_src[f["source_type"]] = files_by_src.get(f["source_type"], 0) + 1
+    cov = [dict(source=r["source_type"], events=r["n"], first=r["a"], last=r["b"], tz=r["tz"] or 0,
+                files=files_by_src.get(r["source_type"], 0))
+           for r in g.conn.execute(
+               "SELECT source_type, COUNT(*) AS n, MIN(timestamp) AS a, MAX(timestamp) AS b, "
+               "SUM(tz_assumed) AS tz FROM events WHERE investigation_id = ? "
+               "GROUP BY source_type ORDER BY n DESC", (g.inv_id,))]
+    stats = {"n": sum(c["events"] for c in cov),
+             "first": min([c["first"] for c in cov], default=None),
+             "last": max([c["last"] for c in cov], default=None)}
+
+    buckets = [(r["h"], r["n"]) for r in g.conn.execute(
+        "SELECT substr(timestamp, 1, 13) AS h, COUNT(*) AS n FROM events WHERE investigation_id = ? "
+        "GROUP BY h ORDER BY h", (g.inv_id,))]
+    unit = "hour"
+    if len(buckets) > 300:
+        daily = {}
+        for h, n in buckets:
+            daily[h[:10]] = daily.get(h[:10], 0) + n
+        buckets, unit = sorted(daily.items()), "day"
+    hmax = max([n for _, n in buckets], default=1)
+    hours = [dict(label=h.replace("T", " ") + (":00" if unit == "hour" else ""), n=n,
+                  pct=max(2, round(n / hmax * 100))) for h, n in buckets]
+
+    run_id = latest_run_id(g.conn, g.inv_id)
+    rel_cats = {}
+    if run_id:
+        rel_cats = {r["category"]: r["n"] for r in g.conn.execute(
+            "SELECT category, COUNT(*) AS n FROM relationships WHERE run_id = ? GROUP BY category", (run_id,))}
+    items = assess(g.conn, g.inv_id, run_id)
+    return render_template(
+        "overview.html", stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
+        files=files, runs=list_runs(g.conn, g.inv_id), hours=hours, unit=unit, run_id=run_id,
+        rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
+        items=items, summary=summarize(items),
+        unrecognized=sum(f["lines_unrecognized"] for f in files))
 
 
 @app.route("/events")
@@ -296,11 +530,18 @@ def events():
     if (r := need_inv()):
         return r
     page = max(request.args.get("page", 1, type=int), 1)
+    size = request.args.get("size", 50, type=int)
+    size = size if size in (25, 50, 100, 200) else 50
     f = filters_from_request()
+    run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+    if request.args.get("linked") and run_id:
+        f["linked_run"] = run_id
     total = count_events(g.conn, g.inv_id, **f)
-    rows = query_events(g.conn, g.inv_id, limit=100, offset=(page - 1) * 100, **f)
-    return render_template("events.html", events=rows, total=total, page=page,
-                           args=request.args.to_dict(), sources=source_names())
+    rows = query_events(g.conn, g.inv_id, limit=size, offset=(page - 1) * size, **f)
+    return render_template("events.html", events=rows, total=total, page=page, size=size,
+                           pages=max(1, -(-total // size)), args=page_args(), sources=source_names(),
+                           sel_sources=csv("source") or [], etypes=event_type_names(), run_id=run_id,
+                           runs=list_runs(g.conn, g.inv_id))
 
 
 @app.route("/timeline")
@@ -311,11 +552,23 @@ def timeline():
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
     if request.args.get("linked") and run_id:
         f["linked_run"] = run_id
+    page = max(request.args.get("page", 1, type=int), 1)
+    size = 200
     total = count_events(g.conn, g.inv_id, **f)
-    rows = build_timeline(g.conn, g.inv_id, run_id=run_id, limit=300, **f)
-    return render_template("timeline.html", events=rows, total=total, run_id=run_id,
-                           runs=list_runs(g.conn, g.inv_id), note=timezone_note(rows),
-                           sources=source_names())
+    rows = annotate_order(g.conn, build_timeline(g.conn, g.inv_id, run_id=run_id, limit=size,
+                                                 offset=(page - 1) * size, **f))
+    chart = activity_buckets(g.conn, g.inv_id, scale=request.args.get("scale", "linear"), **f)
+    base = page_args()
+    base["page"] = ["1"]
+    if chart:
+        for b in chart["bars"]:
+            b["url"] = url_for("timeline", **dict(base, start=[b["start"]], end=[b["end"]]))
+    return render_template("timeline.html", events=rows, total=total, page=page, size=size,
+                           pages=max(1, -(-total // size)), args=page_args(), run_id=run_id,
+                           runs=list_runs(g.conn, g.inv_id), note=timezone_note(rows), chart=chart,
+                           sources=source_names(), sel_sources=csv("source") or [], etypes=event_type_names(),
+                           tz_count=sum(1 for e in rows if e["tz_assumed"]),
+                           order_count=sum(1 for e in rows if e["order_anomaly"]))
 
 
 @app.route("/event/<int:event_id>")
@@ -327,6 +580,16 @@ def event_detail(event_id):
     extra_text = json.dumps(ev["extra"], indent=2) if ev["extra"] else ""
     return render_template("event.html", ev=ev, extra_text=extra_text, run_id=run_id,
                            links=get_event_links(g.conn, event_id, run_id))
+
+
+@app.route("/api/event/<int:event_id>")
+def api_event(event_id):
+    ev = get_event(g.conn, event_id)
+    if not ev:
+        return jsonify(error="event not found"), 404
+    run_id = request.args.get("run", type=int) or latest_run_id(g.conn, ev["investigation_id"])
+    return jsonify(event=ev, links=get_event_links(g.conn, event_id, run_id)[:30],
+                   order_gap=previous_event_gap(g.conn, event_id), run=run_id)
 
 
 @app.route("/graph")
@@ -344,7 +607,7 @@ def graph_frame():
     data = build_graph(g.conn, g.inv_id, run_id, min_score=request.args.get("min_score", 0, type=int),
                        ip=request.args.get("ip") or None,
                        max_relationships=request.args.get("max", 150, type=int))
-    return render_graph_html(data, f"NetCause graph, run {run_id}")
+    return render_graph_html(data, f"Run {run_id}", {"inv": g.inv_name, "run": run_id})
 
 
 @app.route("/correlate", methods=["POST"])
@@ -363,32 +626,22 @@ def correlate_route():
                             start=request.form.get("start") or None, end=request.form.get("end") or None))
 
 
-@app.route("/import", methods=["GET", "POST"])
-def import_page():
-    results = []
-    if request.method == "POST":
-        name = request.form.get("inv_name", "").strip() or "Investigation-001"
-        source = request.form.get("source") or None
-        year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
-        inv_id = db.get_or_create_investigation(g.conn, name)
-        folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
-        folder.mkdir(parents=True, exist_ok=True)
-        for f in request.files.getlist("files"):
-            if not f.filename:
-                continue
-            dest = folder / secure_filename(f.filename)
-            f.save(dest)
-            results.append(import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year))
-        g.inv_name = name
-    return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR)
 @app.route("/sufficiency")
 def sufficiency():
     if (r := need_inv()):
         return r
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
-    items = assess(g.conn, g.inv_id, run_id, bound(request.args.get("start")), bound(request.args.get("end")))
+    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    items = enrich(g.conn, g.inv_id, assess(g.conn, g.inv_id, run_id, start, end), run_id, start, end)
+    sql, params = "SELECT source_type, COUNT(*) AS n FROM events WHERE investigation_id = ?", [g.inv_id]
+    if start:
+        sql, params = sql + " AND timestamp >= ?", params + [start]
+    if end:
+        sql, params = sql + " AND timestamp <= ?", params + [end]
+    coverage = [dict(r) for r in g.conn.execute(sql + " GROUP BY source_type ORDER BY n DESC", params)]
     return render_template("sufficiency.html", items=items, summary=summarize(items), run_id=run_id,
-                           runs=list_runs(g.conn, g.inv_id))
+                           runs=list_runs(g.conn, g.inv_id), coverage=coverage,
+                           cats=sorted({i["category"] for i in items}))
 
 
 @app.route("/report/download")
@@ -412,6 +665,27 @@ def report_page():
     if (r := need_inv()):
         return r
     return render_template("report.html", runs=list_runs(g.conn, g.inv_id))
+
+
+@app.route("/import", methods=["GET", "POST"])
+def import_page():
+    results = []
+    if request.method == "POST":
+        name = request.form.get("inv_name", "").strip() or "Investigation-001"
+        source = request.form.get("source") or None
+        year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
+        inv_id = db.get_or_create_investigation(g.conn, name)
+        folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
+        folder.mkdir(parents=True, exist_ok=True)
+        for f in request.files.getlist("files"):
+            if not f.filename:
+                continue
+            dest = folder / secure_filename(f.filename)
+            f.save(dest)
+            results.append(import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year))
+        g.inv_name = name
+    return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR)
+
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)

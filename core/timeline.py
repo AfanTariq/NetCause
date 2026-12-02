@@ -1,3 +1,6 @@
+import json
+import math
+from datetime import datetime, timedelta
 """Timeline queries: filtering, relationship links and event drill-down."""
 import json
 
@@ -127,3 +130,64 @@ def timezone_note(events):
         return None
     return (f"{assumed} of {len(events)} events come from logs without timezone information, so UTC was "
             "assumed. Ordering against other sources depends on that assumption and on clock accuracy.")
+def previous_event_gap(conn, event_id):
+    """Seconds between this event and the previous parsed event in the same file (negative = earlier)."""
+    row = conn.execute(
+        "SELECT e.timestamp AS t, (SELECT p.timestamp FROM events p WHERE p.evidence_file_id = e.evidence_file_id "
+        "AND p.source_line < e.source_line ORDER BY p.source_line DESC LIMIT 1) AS prev "
+        "FROM events e WHERE e.id = ?", (event_id,)).fetchone()
+    if not row or not row["prev"]:
+        return None
+    return (datetime.fromisoformat(row["t"]) - datetime.fromisoformat(row["prev"])).total_seconds()
+
+
+def annotate_order(conn, events):
+    for e in events:
+        gap = previous_event_gap(conn, e["id"])
+        e["order_gap"] = gap
+        e["order_anomaly"] = gap is not None and gap < 0
+    return events
+
+
+def activity_buckets(conn, investigation_id, scale="linear", **filters):
+    """Stacked event counts per time bucket for the filtered scope. Returns None when nothing matches."""
+    where, params = _where(investigation_id, **filters)
+    span = conn.execute(f"SELECT MIN(timestamp) AS a, MAX(timestamp) AS b FROM events WHERE {where}", params).fetchone()
+    if not span["a"]:
+        return None
+    secs = (datetime.fromisoformat(span["b"]) - datetime.fromisoformat(span["a"])).total_seconds()
+    if secs <= 200:
+        n, fmt, step, unit = 19, "%Y-%m-%dT%H:%M:%S", timedelta(seconds=1), "second"
+    elif secs <= 12000:
+        n, fmt, step, unit = 16, "%Y-%m-%dT%H:%M", timedelta(minutes=1), "minute"
+    elif secs <= 720000:
+        n, fmt, step, unit = 13, "%Y-%m-%dT%H", timedelta(hours=1), "hour"
+    else:
+        n, fmt, step, unit = 10, "%Y-%m-%d", timedelta(days=1), "day"
+    data = {}
+    for r in conn.execute(f"SELECT substr(timestamp, 1, {n}) AS k, source_type, COUNT(*) AS c FROM events "
+                          f"WHERE {where} GROUP BY k, source_type ORDER BY k", params):
+        data.setdefault(r["k"], {})[r["source_type"]] = r["c"]
+    keys = sorted(data)
+    first = datetime.strptime(keys[0], fmt)
+    last = datetime.strptime(keys[-1], fmt)
+    if (last - first) / step <= 400:
+        keys, cur = [], first
+        while cur <= last:
+            keys.append(cur.strftime(fmt))
+            cur += step
+    totals = {k: sum(data.get(k, {}).values()) for k in keys}
+    top = max(totals.values())
+    out_fmt = "%Y-%m-%d %H:%M:%S"
+    bars = []
+    for k in keys:
+        t = totals[k]
+        start = datetime.strptime(k, fmt)
+        h = 0 if not t else max(3, round((math.log1p(t) / math.log1p(top) if scale == "log" else t / top) * 100))
+        bars.append({
+            "label": start.strftime(out_fmt), "total": t, "pct": h,
+            "start": start.strftime(out_fmt), "end": (start + step).strftime(out_fmt),
+            "parts": [{"source": s, "n": c, "share": round(c / t * 100, 1)} for s, c in sorted(data.get(k, {}).items())],
+        })
+    return {"unit": unit, "bars": bars, "first": span["a"], "last": span["b"], "max": top,
+            "sources": sorted({s for v in data.values() for s in v})}
