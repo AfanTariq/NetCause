@@ -9,7 +9,7 @@ import os
 import tempfile
 import time
 
-from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
+from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request,
                    send_file, url_for)
 from jinja2 import DictLoader
 from werkzeug.utils import secure_filename
@@ -17,6 +17,7 @@ from werkzeug.utils import secure_filename
 from core.config import DEFAULT_DB_PATH, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
 from core.correlation import latest_run_id, list_runs, run_correlation
 from core.evidence_sufficiency import assess, summarize
+from core.evidence_views import experiment_rows, missing_evidence, missing_lines, visibility
 from core.graph_builder import build_graph
 from core.importer import import_evidence_file
 from core.sufficiency_view import enrich
@@ -46,6 +47,19 @@ CAT_NOTES = {
     "temporal_association": "Timing only. No shared identifier, so the events may be unrelated.",
 }
 
+FORMAT_HELP = {
+    "apache": "Apache or Nginx access log, common or combined format, optional virtual-host prefix.",
+    "auth": "Linux auth.log (sshd, sudo, su and session records). Logstash JSON wrappers are accepted.",
+    "dns": "dnsmasq and BIND query logs.",
+    "vpn": "OpenVPN server logs.",
+    "suricata": "Suricata EVE JSON. Alert records only. Choose this source manually, because the first lines are usually statistics.",
+    "firewall": "iptables or UFW kernel log lines that contain SRC= and DST=.",
+}
+
+REPORT_SECTIONS = [("inventory", "Evidence inventory and hashes"), ("relationships", "Relationships"),
+                   ("timeline", "Timeline of linked events"), ("answerability", "Answerability"),
+                   ("missing", "Missing evidence")]
+
 TEMPLATES = {
 "base.html": """{% macro icon(n) %}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 {% if n == 'home' %}<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
@@ -55,6 +69,8 @@ TEMPLATES = {
 {% elif n == 'upload' %}<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>
 {% elif n == 'check' %}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>
 {% elif n == 'file' %}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/>
+{% elif n == 'eye' %}<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+{% elif n == 'alert' %}<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>
 {% endif %}</svg>{% endmacro %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,6 +90,8 @@ TEMPLATES = {
 <div class="nav-group">Analysis</div>
 <a class="nav-item {{ 'active' if request.endpoint in ('graph', 'graph_frame') }}" href="{{ url_for('graph', inv=inv) }}">{{ icon('graph') }}Graph</a>
 <a class="nav-item {{ 'active' if request.endpoint == 'sufficiency' }}" href="{{ url_for('sufficiency', inv=inv) }}">{{ icon('check') }}Sufficiency</a>
+<a class="nav-item {{ 'active' if request.endpoint in ('visibility_page', 'visibility_export') }}" href="{{ url_for('visibility_page', inv=inv) }}">{{ icon('eye') }}Visibility</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'missing_page' }}" href="{{ url_for('missing_page', inv=inv) }}">{{ icon('alert') }}Missing evidence</a>
 <div class="nav-group">Output</div>
 <a class="nav-item {{ 'active' if request.endpoint in ('report_page', 'report_download') }}" href="{{ url_for('report_page', inv=inv) }}">{{ icon('file') }}Report</a>
 </nav>
@@ -144,6 +162,8 @@ TEMPLATES = {
 <a class="btn ghost" href="{{ url_for('timeline', inv=inv) }}">Timeline</a>
 <a class="btn ghost" href="{{ url_for('graph', inv=inv) }}">Graph</a>
 <a class="btn ghost" href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency</a>
+<a class="btn ghost" href="{{ url_for('visibility_page', inv=inv) }}">Visibility</a>
+<a class="btn ghost" href="{{ url_for('missing_page', inv=inv) }}">Missing evidence</a>
 <a class="btn ghost" href="{{ url_for('report_page', inv=inv) }}">Report</a>
 </div>
 
@@ -175,7 +195,7 @@ TEMPLATES = {
 {% if gaps %}<table><tr><th>Question</th><th>Result</th><th>Why</th></tr>
 {% for i in gaps %}<tr><td>{{ i.question }}</td><td><span class="pill {{ 'part' if i.status == 'Partially supported' else 'no' }}">{{ i.status }}</span></td><td>{{ i.missing }}</td></tr>{% endfor %}</table>
 {% else %}<p class="muted">Every evaluated question is supported.</p>{% endif %}
-<p style="margin:10px 0 0"><a href="{{ url_for('sufficiency', inv=inv, run=run_id) }}">Open the full assessment</a></p></div>
+<p style="margin:10px 0 0"><a href="{{ url_for('sufficiency', inv=inv, run=run_id) }}">Open the full assessment</a> &middot; <a href="{{ url_for('missing_page', inv=inv, run=run_id) }}">Missing evidence analysis</a></p></div>
 
 <div class="card"><h3>Run correlation</h3>
 <form method="post" action="{{ url_for('correlate_route') }}" class="filters">
@@ -324,15 +344,51 @@ Window <select name="window"><option value="60">1 min</option><option value="300
 "import.html": """{% extends "base.html" %}
 {% block body %}
 <h1>Import evidence</h1>
-<div class="card"><form method="post" enctype="multipart/form-data">
-<p>Investigation name <input name="inv_name" value="{{ inv or 'Investigation-001' }}"> &nbsp;
-Source <select name="source"><option value="">auto-detect</option>{% for p in parsers %}<option>{{ p }}</option>{% endfor %}</select> &nbsp;
-Year for syslog timestamps <input name="year" size="5" value="{{ year }}"></p>
-<p><input type="file" name="files" multiple> <button>Upload and import</button></p></form>
-<p>Files are hashed with SHA-256 and kept under data/uploads. Re-importing identical content is skipped.</p></div>
-{% if results %}<table><tr><th>File</th><th>Status</th><th>Source</th><th>Events</th><th>Lines</th><th>SHA-256</th></tr>
-{% for r in results %}<tr><td>{{ r.path.split('\\\\')[-1] }}</td><td>{{ r.status }} {{ r.error or '' }}</td><td>{{ r.source_type or '' }}</td>
-<td>{{ r.events or '' }}</td><td>{{ r.lines or '' }}</td><td class="mono">{{ (r.sha256 or '')[:20] }}</td></tr>{% endfor %}</table>{% endif %}
+<p class="sub">Each file is hashed with SHA-256, checked for duplicates, identified, parsed and stored. The files you select are never modified.</p>
+
+<div class="card"><h3>Processing stages</h3>
+<ol class="stage">
+<li><b>Upload</b><br>The browser sends the file to the server. Progress is real.</li>
+<li><b>Hash</b><br>SHA-256 of the full file, kept as the integrity record.</li>
+<li><b>Duplicate check</b><br>Identical content in this investigation is skipped.</li>
+<li><b>Identify</b><br>The chosen parser, or auto-detection on the first 2,000 lines.</li>
+<li><b>Parse and store</b><br>Events are saved with file, line number and original text.</li></ol></div>
+
+<form id="impform" method="post" action="{{ url_for('import_page') }}" enctype="multipart/form-data" data-api="{{ url_for('api_import') }}" class="card">
+<div class="fgrid">
+<label>Investigation name<input name="inv_name" id="inv_name" value="{{ inv or 'Investigation-001' }}"></label>
+<label>Log source<select name="source" id="source"><option value="">auto-detect</option>{% for p in parsers %}<option>{{ p }}</option>{% endfor %}</select></label>
+<label>Year for syslog timestamps<input name="year" id="year" value="{{ year }}"></label>
+</div>
+<div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose log files"><b>Drop log files here</b> or click to choose<br><small>Several files at once are fine. Files over 100 MB take a while to hash and parse.</small></div>
+<input type="file" id="files" multiple hidden>
+<ul id="flist" class="plain"></ul>
+<div class="filters"><button id="go" disabled>Import selected files</button><button type="button" class="btn ghost" id="clear">Clear list</button></div>
+<div id="pwrap" hidden><div class="progress" id="pbar"><div></div></div><div id="pstatus" class="muted"></div></div>
+<div id="results"></div>
+</form>
+<dialog id="confirm"><form method="dialog"><h3>Import evidence?</h3><p id="ctext"></p>
+<div class="filters"><button value="yes">Import</button><button class="btn ghost" value="no">Cancel</button></div></form></dialog>
+
+<div class="grid2">
+<div class="card"><h3>Supported formats</h3><table><tr><th>Source</th><th>What is read</th></tr>
+{% for p in parsers %}<tr><td><span class="badge b-{{ p }}">{{ p }}</span></td><td>{{ fmt_help.get(p, '') }}</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px;margin:8px 0 0">If auto-detect reports an unsupported format, choose the source manually. Auto-detect only inspects the first 2,000 lines.</p></div>
+<div class="card"><h3>Result meanings</h3><table>
+<tr><td>imported</td><td>Parsed and stored.</td></tr><tr><td>skipped duplicate</td><td>Same SHA-256 already stored for this investigation.</td></tr>
+<tr><td>unsupported</td><td>No parser recognised any line. Nothing stored.</td></tr><tr><td>empty</td><td>Zero-byte file.</td></tr>
+<tr><td>error</td><td>Parsing failed. The file's data is rolled back, so nothing partial is kept.</td></tr></table></div>
+</div>
+
+<div class="card"><h3>Evidence inventory and import history ({{ inventory|length }})</h3>
+{% if inventory %}<div class="scroll"><table><tr><th>Imported (UTC)</th><th>File</th><th>Source</th><th>Size</th><th>Lines</th><th>Events</th><th>Not parsed</th><th>SHA-256</th></tr>
+{% for f in inventory %}<tr><td class="mono">{{ f.imported_at }}</td><td title="{{ f.path }}">{{ f.filename }}</td><td><span class="badge b-{{ f.source_type }}">{{ f.source_type }}</span></td>
+<td>{{ (f.size_bytes / 1048576)|round(1) }} MB</td><td>{{ f.lines_total }}</td><td>{{ f.events_parsed }}</td><td>{{ f.lines_unrecognized }}</td><td class="mono" title="{{ f.sha256 }}">{{ f.sha256[:20] }}...</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Nothing imported into this investigation yet.</p>{% endif %}</div>
+
+{% if results %}<div class="card"><h3>Result of the last form upload</h3><table><tr><th>File</th><th>Status</th><th>Source</th><th>Events</th><th>Lines</th></tr>
+{% for r in results %}<tr><td>{{ r.path.replace('\\\\', '/').split('/')[-1] }}</td><td>{{ r.status }} {{ r.error or '' }}</td><td>{{ r.source_type or '' }}</td><td>{{ r.events or '' }}</td><td>{{ r.lines or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<script src="{{ url_for('static', filename='import.js') }}"></script>
 {% endblock %}""",
 
 "sufficiency.html": """{% extends "base.html" %}
@@ -392,17 +448,173 @@ Year for syslog timestamps <input name="year" size="5" value="{{ year }}"></p>
 <script src="{{ url_for('static', filename='netcause.js') }}"></script>
 {% endblock %}""",
 
+"visibility.html": """{% extends "base.html" %}
+{% block body %}
+{% macro cell(p) %}<span class="pill {{ 'ok' if p >= 95 else ('part' if p > 0 else 'no') }}">{{ p|round(1) }}%</span>{% endmacro %}
+<h1>Evidence visibility</h1>
+<p class="sub">What each log source exposes to an investigator, measured on the stored events. A 0% cell means the stored events carry no value for that attribute. That can mean the log type does not record it, or that the parser does not extract it. It does not show the original log hides anything.</p>
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid"><label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label></div>
+<div class="filters"><button>Apply</button>
+<a class="btn ghost" href="{{ url_for('visibility_export', inv=inv, start=request.args.get('start'), end=request.args.get('end')) }}">Export JSON</a></div></form>
+{% if not vis.sources %}<div class="card empty"><b>No events in this scope.</b></div>{% else %}
+
+<div class="card"><h3>Coverage comparison</h3>
+<table><tr><th>Source</th><th>Events</th><th>First event (UTC)</th><th>Last event (UTC)</th><th>Timezone stated in log</th></tr>
+{% for s in vis.sources %}<tr><td><span class="badge b-{{ s }}">{{ s }}</span></td><td>{{ vis.stats[s].n }}</td>
+<td class="mono">{{ vis.stats[s].first[:19].replace('T', ' ') }}</td><td class="mono">{{ vis.stats[s].last[:19].replace('T', ' ') }}</td>
+<td>{{ cell(vis.matrix[4].cells[s]) }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h3>Forensic visibility matrix</h3>
+<p class="muted" style="margin-top:0">Share of stored events that carry each attribute. Green is 95% or more, amber is partial, red is none.</p>
+<div class="cap"><table class="mx"><tr><th>Capability</th>{% for s in vis.sources %}<th><span class="badge b-{{ s }}">{{ s }}</span></th>{% endfor %}</tr>
+{% for m in vis.matrix %}<tr><td>{{ m.label }}</td>{% for s in vis.sources %}<td>{{ cell(m.cells[s]) }}</td>{% endfor %}</tr>{% endfor %}</table></div></div>
+
+<div class="card"><h3>Missing attributes</h3>
+<table><tr><th>Source</th><th>Attributes with no value in the stored events</th></tr>
+{% for s in vis.sources %}<tr><td><span class="badge b-{{ s }}">{{ s }}</span></td><td>{{ vis.missing[s]|join(', ') if vis.missing[s] else 'None. Every listed attribute appears in at least some events.' }}</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px;margin:8px 0 0">For example, no web log event carries an account name or a session identifier, so a web request cannot be tied directly to a login.</p></div>
+
+<div class="card"><h3>Evidence representation</h3>
+<p class="muted" style="margin-top:0">Event types each source is turned into.</p>
+{% for s in vis.sources %}<details><summary><span class="badge b-{{ s }}">{{ s }}</span> {{ vis.etypes[s]|length }} event type(s)</summary>
+<table style="margin:8px 0"><tr><th>Event type</th><th>Events</th></tr>{% for t in vis.etypes[s] %}<tr><td>{{ t.type }}</td><td>{{ t.n }}</td></tr>{% endfor %}</table></details>{% endfor %}</div>
+
+<div class="card"><h3>Attribute inventory (parsed fields)</h3>
+<p class="muted" style="margin-top:0">Source-specific fields kept in each event beside the normalized ones. Shares are measured on up to 2,000 stored events per source.</p>
+{% for s in vis.sources %}<details><summary><span class="badge b-{{ s }}">{{ s }}</span> {{ vis.extra[s].fields|length }} field(s), sample of {{ vis.extra[s].sample }}</summary>
+{% if vis.extra[s].fields %}<table style="margin:8px 0"><tr><th>Field</th><th>Populated</th></tr>{% for k, p in vis.extra[s].fields.items() %}<tr><td>{{ k }}</td><td>{{ cell(p) }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No parsed fields stored.</p>{% endif %}</details>{% endfor %}</div>
+
+<div class="card"><h3>Experiment comparison</h3>
+{% if exp %}<p class="muted" style="margin-top:0">From <span class="mono">docs/experiments.json</span>, written the last time you ran <span class="mono">tools.experiments</span> (scope {{ exp.scope[0] }} to {{ exp.scope[1] }}, {{ exp.events }} events, {{ exp.truth_pairs }} reference pairs). It is not recomputed for the scope above.</p>
+<table><tr><th>Scenario</th><th>Relationships</th><th>True positives</th><th>Missed</th><th>Recall</th><th>Supported</th><th>Partial</th><th>Unsupported</th></tr>
+{% for r in exp.rows %}<tr><td>{{ r.scenario }}</td><td>{{ r.relationships }}</td><td>{{ r.tp }}</td><td>{{ r.fn }}</td><td>{{ r.recall }}</td><td>{{ r.supported }}</td><td>{{ r.partial }}</td><td>{{ r.unsupported }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No experiment results found. Run <span class="mono">python -m tools.experiments --investigation {{ inv }} --start "..." --end "..."</span> to create them.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}""",
+
+"missing.html": """{% extends "base.html" %}
+{% block body %}
+{% set kind_label = {'present': ['ok', 'Present'], 'none_in_scope': ['part', 'No events in scope'], 'not_imported': ['no', 'Not imported']} %}
+<h1>Missing evidence</h1>
+<p class="sub">What this investigation does not contain and what that does to the analysis. <b>Known limitations</b> have a cause the data shows. <b>Unexplained gaps</b> are silences with no recorded cause. A gap is not evidence of deletion or tampering, because logs go quiet for ordinary reasons.</p>
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select></label>
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+<label>Report gaps longer than (minutes)<input name="gap" type="number" min="5" max="720" value="{{ gap }}"></label></div>
+<button>Analyse</button> <span class="muted">Without a scope this takes a few seconds on large investigations.</span></form>
+
+<div class="stats">
+<div class="stat"><div class="k">Sources not imported</div><div class="v">{{ d.sources|selectattr('status', 'equalto', 'not_imported')|list|length }}</div><div class="s">of {{ d.sources|length }} known source types</div></div>
+<div class="stat"><div class="k">Known limitations</div><div class="v">{{ d.counts.known }}</div></div>
+<div class="stat"><div class="k">Unexplained gaps</div><div class="v">{{ d.counts.unexplained }}</div><div class="s">over {{ gap }} minutes</div></div>
+<div class="stat"><div class="k">Questions not fully supported</div><div class="v">{{ d.baseline|length }}</div></div>
+</div>
+
+<div class="card"><h3>Source availability</h3>
+<table><tr><th>Source</th><th>Status</th><th>Files</th><th>Events</th><th>First (UTC)</th><th>Last (UTC)</th><th>Lines not parsed</th></tr>
+{% for s in d.sources %}<tr><td><span class="badge b-{{ s.source }}">{{ s.source }}</span></td>
+<td><span class="pill {{ kind_label[s.status][0] }}">{{ kind_label[s.status][1] }}</span></td><td>{{ s.files }}</td><td>{{ s.events }}</td>
+<td class="mono">{{ (s.first or '')[:19].replace('T', ' ') }}</td><td class="mono">{{ (s.last or '')[:19].replace('T', ' ') }}</td><td>{{ s.unparsed }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h3>Evidence gap classification</h3>
+{% if d.limits %}<table><tr><th>Class</th><th>Source</th><th>Description</th></tr>
+{% for l in d.limits %}<tr><td><span class="pill {{ 'known' if l.kind == 'known' else 'unx' }}">{{ 'Known limitation' if l.kind == 'known' else 'Unexplained gap' }}</span></td>
+<td><span class="badge b-{{ l.source }}">{{ l.source }}</span></td><td>{{ l.text }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No limitations found in this scope.</p>{% endif %}</div>
+
+<div class="card"><h3>Timeline gaps per source</h3>
+<p class="muted" style="margin-top:0">Periods longer than {{ gap }} minutes between two consecutive events of the same source, inside the source's own first and last event.</p>
+{% for s, gp in d.gaps.items() %}<details {{ 'open' if gp.total }}><summary><span class="badge b-{{ s }}">{{ s }}</span> {{ gp.total }} gap(s)</summary>
+{% if gp.top %}<table style="margin:8px 0"><tr><th>From (UTC)</th><th>To (UTC)</th><th>Silent for</th></tr>
+{% for x in gp.top %}<tr><td class="mono">{{ x.from }}</td><td class="mono">{{ x.to }}</td><td>{{ x.minutes }} min</td></tr>{% endfor %}</table>
+{% if gp.total > gp.top|length %}<p class="muted">Showing the {{ gp.top|length }} longest of {{ gp.total }}.</p>{% endif %}
+{% else %}<p class="muted">No gap over the threshold.</p>{% endif %}</details>{% endfor %}
+{% if d.coverage %}<h3 style="margin-top:14px">Sources that cover a different period</h3>
+<table><tr><th>Source</th><th>Starts after the earliest source by</th><th>Ends before the latest source by</th></tr>
+{% for c in d.coverage %}<tr><td><span class="badge b-{{ c.source }}">{{ c.source }}</span></td><td>{{ c.starts_after }} min</td><td>{{ c.ends_before }} min</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px">Sources often cover different periods. Events in the uncovered period can't be cross-checked against that source.</p>{% endif %}</div>
+
+<div class="card"><h3>Impact on forensic questions</h3>
+{% if d.baseline %}<table><tr><th>Question not fully supported now</th><th>Result</th><th>Why</th></tr>
+{% for b in d.baseline %}<tr><td>{{ b.question }}</td><td><span class="pill {{ 'part' if b.status == 'Partially supported' else 'no' }}">{{ b.status }}</span></td><td>{{ b.missing }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Every question is currently supported.</p>{% endif %}
+<h3 style="margin-top:14px">If one present source were absent</h3>
+<table><tr><th>Source removed</th><th>Questions that would change</th></tr>
+{% for i in d.impact %}<tr><td><span class="badge b-{{ i.source }}">{{ i.source }}</span></td><td>
+{% if i.changes %}{% for c in i.changes %}<div>{{ c.question }}: {{ c.before }} &rarr; <b>{{ c.after }}</b></div>{% endfor %}{% else %}No question changes status.{% endif %}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h3>Impact on relationships{% if run_id %} (run {{ run_id }}){% endif %}</h3>
+{% if d.rel.total %}<table><tr><th>Source pair</th><th>Relationships</th></tr>
+{% for p in d.rel.pairs %}<tr><td><span class="badge b-{{ p.a }}">{{ p.a }}</span> &rarr; <span class="badge b-{{ p.b }}">{{ p.b }}</span></td><td>{{ p.n }}</td></tr>{% endfor %}</table>
+<p class="muted">Relationships that would not exist without a source: {% for s, n in d.rel.per_source.items() %}<span class="badge b-{{ s }}">{{ s }}</span> {{ n }} of {{ d.rel.total }}&nbsp; {% endfor %}</p>
+{% else %}<p class="muted">No relationships in this run, or no run selected.</p>{% endif %}</div>
+{% endblock %}""",
+
 "report.html": """{% extends "base.html" %}
 {% block body %}
 <h1>Forensic report</h1>
-{% if request.args.get('error') %}<div class="note">{{ request.args.get('error') }}</div>{% endif %}
-<div class="card"><form method="get" action="{{ url_for('report_download') }}" class="filters">
-<input type="hidden" name="inv" value="{{ inv }}">
-Run <select name="run">{% for r in runs %}<option value="{{ r.id }}">run {{ r.id }}</option>{% endfor %}</select>
-<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end 2022-01-18 12:10">
-Format <select name="fmt"><option value="pdf">PDF</option><option value="json">JSON</option></select>
-<button>Generate and download</button></form>
-<p>The report lists evidence files with SHA-256 hashes, relationships with reasons, the sufficiency assessment and the limitations. It uses the words correlated and associated, never proven.</p></div>
+<p class="sub">Choose a scope and sections, preview the report, then export it. The preview and the exports are built by the same code from the same data.</p>
+{% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}"><input type="hidden" name="cfg" value="1">
+<div class="fgrid">
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
+<label>Scope from (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>Scope to (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label></div>
+<div class="filters"><b>Sections</b>
+{% for key, label in sections %}<label class="opt"><input type="checkbox" name="sec" value="{{ key }}" {{ 'checked' if key in sel }}> {{ label }}</label>{% endfor %}
+<span class="muted">Header, summary and limitations are always included.</span></div>
+<div class="filters">
+<button name="preview" value="1" formaction="{{ url_for('report_page') }}">Preview</button>
+<button class="btn ghost" name="fmt" value="pdf" formaction="{{ url_for('report_download') }}">Download PDF</button>
+<button class="btn ghost" name="fmt" value="json" formaction="{{ url_for('report_download') }}">Download JSON</button></div>
+<p class="muted" style="margin:0">Scope times limit the timeline and the answerability. The relationship list comes from the selected run. The report uses the words correlated and associated, never proven.</p>
+</form>
+
+{% if report %}<div class="preview">
+<h1>NetCause forensic report</h1>
+<table>
+<tr><th>Investigation</th><td>{{ report.investigation }} (ID {{ report.investigation_id }})</td></tr>
+<tr><th>Generated (UTC)</th><td>{{ report.generated_at_utc }}</td></tr>
+<tr><th>Scope</th><td class="mono">{{ report.scope.start or 'all' }} to {{ report.scope.end or 'all' }}</td></tr>
+<tr><th>Events processed</th><td>{{ report.events_total }} ({% for s, n in report.events_by_source.items() %}{{ s }} {{ n }}{{ ', ' if not loop.last }}{% endfor %})</td></tr>
+{% if report.correlation_run %}<tr><th>Correlation run</th><td>Run {{ report.correlation_run.id }}: window {{ report.correlation_run.window_seconds }} s, {{ report.correlation_run.events_in_scope }} events in scope, {{ report.correlation_run.relationships }} relationships ({% for c, n in report.relationships_by_category.items() %}{{ c }} {{ n }}{{ ', ' if not loop.last }}{% endfor %})</td></tr>{% endif %}
+</table>
+
+{% if 'answerability' in sel %}<h2>Answerability</h2>
+<p>{{ report.sufficiency_summary['Supported'] }} supported, {{ report.sufficiency_summary['Partially supported'] }} partially supported, {{ report.sufficiency_summary['Unsupported'] }} unsupported.</p>
+<table><tr><th>Question</th><th>Result</th><th>Evidence</th><th>Limit</th></tr>
+{% for i in report.sufficiency %}<tr><td>{{ i.question }}</td><td>{{ i.status }}</td><td>{{ i.evidence }}</td><td>{{ i.missing }}</td></tr>{% endfor %}</table>{% endif %}
+
+{% if 'relationships' in sel %}<h2>Relationships (highest scores first)</h2>
+{% if report.top_relationships %}<table><tr><th>Category</th><th>Score</th><th>Gap</th><th>From</th><th>To</th><th>Reason</th></tr>
+{% for r in report.top_relationships %}<tr><td>{{ r.category }}</td><td>{{ r.score }}</td><td>{{ r.time_diff_seconds|round|int }}s</td>
+<td><a href="{{ url_for('event_detail', event_id=r.event_a_id, inv=inv, run=run_id) }}">#{{ r.event_a_id }}</a> {{ r.a_desc[:50] }}</td>
+<td><a href="{{ url_for('event_detail', event_id=r.event_b_id, inv=inv, run=run_id) }}">#{{ r.event_b_id }}</a> {{ r.b_desc[:50] }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No relationships for the selected run.</p>{% endif %}{% endif %}
+
+{% if 'timeline' in sel %}<h2>Timeline of linked events</h2>
+{% if report.timeline %}<table><tr><th>Time (UTC)</th><th>Source</th><th>Event</th><th>Provenance</th></tr>
+{% for e in report.timeline %}<tr><td class="mono">{{ e.timestamp_utc[:19].replace('T', ' ') }}</td><td>{{ e.source }}</td>
+<td><a href="{{ url_for('event_detail', event_id=e.event_id, inv=inv, run=run_id) }}">#{{ e.event_id }}</a> {{ e.description[:80] }}</td>
+<td class="mono">{{ e.evidence_file }} line {{ e.line }}<br>sha256 {{ e.file_sha256[:16] }}...</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No linked events in this scope.</p>{% endif %}{% endif %}
+
+{% if 'missing' in sel %}<h2>Missing evidence</h2>
+{% if report.missing_evidence %}<ul>{% for l in report.missing_evidence %}<li>{{ l }}</li>{% endfor %}</ul>{% else %}<p class="muted">No limitations found in this scope.</p>{% endif %}{% endif %}
+
+{% if 'inventory' in sel %}<h2>Evidence inventory and integrity hashes</h2>
+<details><summary>{{ report.evidence_files|length }} file(s)</summary>
+<table><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Events</th></tr>
+{% for f in report.evidence_files %}<tr><td>{{ f.filename }}</td><td>{{ f.source_type }}</td><td class="mono">{{ f.sha256 }}</td><td>{{ f.events_parsed }}</td></tr>{% endfor %}</table></details>{% endif %}
+
+<h2>Limitations</h2><ul>{% for l in report.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+<h2>Provenance</h2><p>Every event keeps its original log line, source file, line number and the SHA-256 of the file it came from. Open any linked event to see them.</p>
+</div>{% endif %}
 {% endblock %}""",
 }
 app.jinja_env.loader = DictLoader(TEMPLATES)
@@ -476,6 +688,30 @@ def page_args():
     a = request.args.to_dict(flat=False)
     a["inv"] = [g.inv_name]
     return a
+
+
+def report_selection():
+    if request.args.get("cfg"):
+        return [k for k, _ in REPORT_SECTIONS if k in request.args.getlist("sec")]
+    return [k for k, _ in REPORT_SECTIONS]
+
+
+def make_report(sel):
+    run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    report = build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end)
+    if "inventory" not in sel:
+        report["evidence_files"] = []
+    if "relationships" not in sel:
+        report["top_relationships"] = []
+    if "timeline" not in sel:
+        report["timeline"] = []
+    if "answerability" not in sel:
+        report["sufficiency"] = []
+        report["sufficiency_summary"] = summarize([])
+    if "missing" in sel:
+        report["missing_evidence"] = missing_lines(missing_evidence(g.conn, g.inv_id, run_id, start, end))
+    return report, run_id
 
 
 # ---------------------------------------------------------------- routes
@@ -644,27 +880,65 @@ def sufficiency():
                            cats=sorted({i["category"] for i in items}))
 
 
-@app.route("/report/download")
-def report_download():
+@app.route("/visibility")
+def visibility_page():
+    if (r := need_inv()):
+        return r
+    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    return render_template("visibility.html", vis=visibility(g.conn, g.inv_id, start, end), exp=experiment_rows())
+
+
+@app.route("/visibility/export")
+def visibility_export():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
-    run_id = request.args.get("run", type=int)
-    try:
-        report = build_report(g.conn, g.inv_id, g.inv_name, run_id,
-                              bound(request.args.get("start")), bound(request.args.get("end")))
-        fmt = request.args.get("fmt", "pdf")
-        path = os.path.join(tempfile.mkdtemp(), f"netcause_report.{fmt}")
-        (write_json if fmt == "json" else write_pdf)(report, path)
-        return send_file(path, as_attachment=True)
-    except Exception as exc:
-        return redirect(url_for("report_page", inv=g.inv_name, error=f"Report failed: {exc}"))
+    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    data = visibility(g.conn, g.inv_id, start, end)
+    data["scope"] = {"start": start, "end": end}
+    data["investigation"] = g.inv_name
+    data["experiments"] = experiment_rows()
+    return Response(json.dumps(data, indent=2), mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=netcause_visibility.json"})
+
+
+@app.route("/missing")
+def missing_page():
+    if (r := need_inv()):
+        return r
+    run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    gap = min(max(request.args.get("gap", 30, type=int), 5), 720)
+    return render_template("missing.html", d=missing_evidence(g.conn, g.inv_id, run_id, start, end, gap),
+                           runs=list_runs(g.conn, g.inv_id), run_id=run_id, gap=gap)
 
 
 @app.route("/report")
 def report_page():
     if (r := need_inv()):
         return r
-    return render_template("report.html", runs=list_runs(g.conn, g.inv_id))
+    sel = report_selection()
+    report, run_id = None, request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
+    if request.args.get("preview"):
+        try:
+            report, run_id = make_report(sel)
+        except Exception as exc:
+            return redirect(url_for("report_page", inv=g.inv_name, error=f"Preview failed: {exc}"))
+    return render_template("report.html", runs=list_runs(g.conn, g.inv_id), run_id=run_id, sel=sel,
+                           sections=REPORT_SECTIONS, report=report)
+
+
+@app.route("/report/download")
+def report_download():
+    if g.inv_id is None:
+        return redirect(url_for("import_page"))
+    try:
+        report, _ = make_report(report_selection())
+        fmt = "json" if request.args.get("fmt") == "json" else "pdf"
+        path = os.path.join(tempfile.mkdtemp(), f"netcause_report.{fmt}")
+        (write_json if fmt == "json" else write_pdf)(report, path)
+        return send_file(path, as_attachment=True)
+    except Exception as exc:
+        return redirect(url_for("report_page", inv=g.inv_name, error=f"Report failed: {exc}"))
 
 
 @app.route("/import", methods=["GET", "POST"])
@@ -676,15 +950,47 @@ def import_page():
         year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
         inv_id = db.get_or_create_investigation(g.conn, name)
         folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
-        folder.mkdir(parents=True, exist_ok=True)
-        for f in request.files.getlist("files"):
+        for i, f in enumerate(request.files.getlist("files")):
             if not f.filename:
                 continue
-            dest = folder / secure_filename(f.filename)
+            sub = folder / str(i)
+            sub.mkdir(parents=True, exist_ok=True)
+            dest = sub / secure_filename(f.filename)
             f.save(dest)
             results.append(import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year))
-        g.inv_name = name
-    return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR)
+        g.inv_name, g.inv_id = name, inv_id
+    inventory = []
+    if g.inv_id is not None:
+        inventory = [dict(r) for r in g.conn.execute(
+            "SELECT id, filename, path, source_type, sha256, size_bytes, lines_total, events_parsed, "
+            "lines_unrecognized, imported_at FROM evidence_files WHERE investigation_id = ? "
+            "ORDER BY imported_at DESC, id DESC", (g.inv_id,))]
+    return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR,
+                           inventory=inventory, fmt_help=FORMAT_HELP)
+
+
+@app.route("/api/import", methods=["POST"])
+def api_import():
+    name = request.form.get("inv_name", "").strip() or "Investigation-001"
+    source = request.form.get("source") or None
+    year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
+    try:
+        inv_id = db.get_or_create_investigation(g.conn, name)
+        folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
+        out = []
+        for i, f in enumerate(request.files.getlist("files")):
+            if not f.filename:
+                continue
+            sub = folder / str(i)
+            sub.mkdir(parents=True, exist_ok=True)
+            dest = sub / secure_filename(f.filename)
+            f.save(dest)
+            r = import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year)
+            r["filename"] = f.filename
+            out.append(r)
+        return jsonify(investigation=name, results=out)
+    except Exception as exc:
+        return jsonify(error=f"{type(exc).__name__}: {exc}"), 500
 
 
 if __name__ == "__main__":

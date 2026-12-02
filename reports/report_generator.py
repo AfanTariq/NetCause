@@ -119,4 +119,7 @@ def write_pdf(report, path):
     s.append(table([["File", "Source", "SHA-256", "Events"]] +
                    [[P(f["filename"]), P(f["source_type"]), P(f["sha256"]), P(f["events_parsed"])]
                     for f in report["evidence_files"]], [3.5 * cm, 1.6 * cm, 11 * cm, 1.8 * cm]))
+    if report.get("missing_evidence"):
+        s.append(Paragraph("Missing evidence", st["Heading2"]))
+        s += [P("- " + line, st["BodyText"]) for line in report["missing_evidence"]]
     doc.build(s)
