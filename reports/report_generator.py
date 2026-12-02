@@ -42,7 +42,8 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
                          "description": e["description"], "evidence_file": full["filename"],
                          "file_sha256": full["file_sha256"], "line": full["source_line"],
                          "raw_evidence": full["raw_evidence"][:300]})
-    sufficiency = assess(conn, inv_id, run_id, start, end)
+    from core.answerability import evaluate_investigation
+    sufficiency = evaluate_investigation(conn, inv_id, run_id, start, end)["questions"]
     limitations = list(LIMITATIONS)
     note = timezone_note(events)
     if note:

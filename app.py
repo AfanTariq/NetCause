@@ -992,6 +992,7 @@ def api_import():
     except Exception as exc:
         return jsonify(error=f"{type(exc).__name__}: {exc}"), 500
 
-
+from ui.answerability_page import register as register_answerability  # noqa: E402
+register_answerability(app, TEMPLATES)
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)

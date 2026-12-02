@@ -1,0 +1,16 @@
+{
+  "questions": [
+    {
+      "id": "CUSTOM-FW-BLOCK",
+      "category": "Network activity",
+      "question": "Was a connection blocked by a firewall?",
+      "description": "Needs firewall block records with source and destination addresses.",
+      "requirements": [
+        {"kind": "source", "sources": ["firewall"], "event_types": ["fw_block"]},
+        {"kind": "attribute", "sources": ["firewall"], "event_types": ["fw_block"], "field": "source_ip"},
+        {"kind": "attribute", "sources": ["firewall"], "event_types": ["fw_block"], "field": "destination_ip"}
+      ],
+      "limitations": ["A block record shows a packet was dropped, not why the sender tried to connect."]
+    }
+  ]
+}
