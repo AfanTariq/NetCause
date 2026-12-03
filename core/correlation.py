@@ -86,7 +86,9 @@ def explain(matched, dt):
         parts.append(f"both records involve account '{matched['username']}'")
     return ("Linked because " + "; ".join(parts) + f". Time difference: {dt:.0f} seconds. "
             "This is a correlation. No record here proves that one event caused the other.")
-
+def lane(ev):
+    """Pcap events are split by event type so they can be linked to each other. Other sources stay as they are."""
+    return f"pcap:{ev['event_type']}" if ev["source_type"] == "pcap" else ev["source_type"]
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",), anchor_window=60, anchor_cap=5):
     pairs = {}
 
@@ -98,14 +100,14 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         for value, members in groups.items():
             by_type = defaultdict(list)
             for ev in members:
-                by_type[ev["source_type"]].append(ev)
+                by_type[lane(ev)].append(ev)
             if len(by_type) < 2:
                 continue
             keys = {t: [(e["ts"], e["id"]) for e in lst] for t, lst in by_type.items()}
             for ev in members:
                 k = (ev["ts"], ev["id"])
                 for t, lst in by_type.items():
-                    if t == ev["source_type"]:
+                    if t == lane(ev):
                         continue
                     first = bisect_right(keys[t], k)
                     for cand in lst[first:first + per_type_cap]:

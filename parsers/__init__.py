@@ -4,6 +4,7 @@ from parsers.auth_parser import AuthParser
 from parsers.base import open_text
 from parsers.dns_parser import DnsParser
 from parsers.firewall_parser import FirewallParser
+from parsers.pcap_parser import PcapParser, is_pcap
 from parsers.suricata_parser import SuricataParser
 from parsers.vpn_parser import VpnParser
 
@@ -14,13 +15,18 @@ PARSERS = {
     "vpn": VpnParser,
     "suricata": SuricataParser,
     "firewall": FirewallParser,
+    "pcap": PcapParser,
 }
 
 
 def detect_source_type(path, year=DEFAULT_SYSLOG_YEAR, sample_lines=2000):
-    """Try every parser on the first lines of a file; return the one with most matches, or None."""
+    """Packet captures are recognised by their magic bytes. Text logs: try every parser on the first lines."""
+    if is_pcap(path):
+        return "pcap"
     best_name, best_hits = None, 0
     for name, parser_cls in PARSERS.items():
+        if name == "pcap":
+            continue
         parser = parser_cls(year=year)
         hits = 0
         try:

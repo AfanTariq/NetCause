@@ -1,0 +1,177 @@
+"""Packet capture parser (pcap and pcapng) built on dpkt.
+
+Emits flow, DNS and HTTP events, not one event per packet.
+Limits: no TCP stream reassembly, so only HTTP requests that fit in one packet are seen; no TLS details;
+DNS over UDP only; IP fragments after the first are not decoded; encrypted payloads are unreadable.
+"""
+import socket
+from datetime import datetime, timezone
+
+import dpkt
+
+from core.schema import NormalizedEvent
+from parsers.base import BaseParser, guess_host_from_path
+
+MAGICS = {b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a"}
+HTTP_METHODS = (b"GET ", b"POST ", b"HEAD ", b"PUT ", b"DELETE ", b"OPTIONS ", b"PATCH ")
+QTYPES = {1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA", 255: "ANY"}
+MAX_FLOWS = 300_000
+SLOT_FLOW, SLOT_DNS, SLOT_HTTP = 0, 1, 2
+
+
+def is_pcap(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(4) in MAGICS
+    except OSError:
+        return False
+
+
+def _addr(raw):
+    return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
+
+
+def _decode(buf, linktype):
+    if linktype == 1:
+        ip = dpkt.ethernet.Ethernet(buf).data
+    elif linktype == 113:
+        ip = dpkt.sll.SLL(buf).data
+    elif linktype in (101, 12, 14):
+        ip = dpkt.ip.IP(buf) if (buf[0] >> 4) == 4 else dpkt.ip6.IP6(buf)
+    else:
+        return None
+    return ip if isinstance(ip, (dpkt.ip.IP, dpkt.ip6.IP6)) else None
+
+
+def _iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="microseconds")
+
+
+class PcapParser(BaseParser):
+    source_type = "pcap"
+
+    def parse_line(self, line, source_file, line_no):
+        return None                                   # binary format: handled in parse_file
+
+    def _event(self, ts, etype, desc, src, dst, packet, slot, raw, extra, source_file):
+        extra = dict(extra, packet=packet)
+        return NormalizedEvent(
+            timestamp=datetime.fromtimestamp(ts, timezone.utc), source_type=self.source_type, event_type=etype,
+            description=desc[:200], raw_evidence=raw, source_file=source_file, source_line=packet * 10 + slot,
+            source_ip=src, destination_ip=dst, host=self.path_host, tz_assumed=False, extra=extra)
+
+    def parse_file(self, path):
+        self.reset_stats()
+        self.path_host = guess_host_from_path(path)
+        source_file = str(path)
+        flows, skipped_flows = {}, 0
+        packet = 0
+        with open(path, "rb") as fh:
+            magic = fh.read(4)
+            fh.seek(0)
+            reader = dpkt.pcapng.Reader(fh) if magic == b"\x0a\x0d\x0d\x0a" else dpkt.pcap.Reader(fh)
+            link = reader.datalink() if hasattr(reader, "datalink") else 1
+            try:
+                for ts, buf in reader:
+                    packet += 1
+                    self.stats["lines"] += 1
+                    try:
+                        ip = _decode(buf, link)
+                    except Exception:
+                        ip = None
+                    if ip is None:
+                        self.stats["unrecognized"] += 1
+                        if len(self.unrecognized_samples) < 5:
+                            self.unrecognized_samples.append(f"packet {packet}: not an IP packet or unsupported link type {link}")
+                        continue
+                    src, dst = _addr(ip.src), _addr(ip.dst)
+                    tp = ip.data
+                    if isinstance(tp, dpkt.tcp.TCP):
+                        proto, sport, dport = "TCP", tp.sport, tp.dport
+                    elif isinstance(tp, dpkt.udp.UDP):
+                        proto, sport, dport = "UDP", tp.sport, tp.dport
+                    elif isinstance(tp, (dpkt.icmp.ICMP, dpkt.icmp6.ICMP6)):
+                        proto, sport, dport = "ICMP", 0, 0
+                    else:
+                        self.stats["unrecognized"] += 1
+                        continue
+                    length = len(buf)
+                    head = f"pcap packet #{packet} {_iso(ts)} {proto} {src}:{sport} > {dst}:{dport} len={length}"
+
+                    key = (proto,) + tuple(sorted(((src, sport), (dst, dport))))
+                    fl = flows.get(key)
+                    if fl is None:
+                        if len(flows) >= MAX_FLOWS:
+                            skipped_flows += 1
+                        else:
+                            syn_first = proto == "TCP" and bool(tp.flags & dpkt.tcp.TH_SYN) and not tp.flags & dpkt.tcp.TH_ACK
+                            fl = flows[key] = {"first": ts, "last": ts, "packet": packet, "src": src, "sport": sport,
+                                               "dst": dst, "dport": dport, "proto": proto, "n": 0, "bytes": 0,
+                                               "flags": set(), "certain": syn_first}
+                    if fl is not None:
+                        fl["n"] += 1
+                        fl["bytes"] += length
+                        fl["last"] = ts
+                        if proto == "TCP":
+                            for bit, name in ((dpkt.tcp.TH_SYN, "SYN"), (dpkt.tcp.TH_FIN, "FIN"), (dpkt.tcp.TH_RST, "RST")):
+                                if tp.flags & bit:
+                                    fl["flags"].add(name)
+
+                    if proto == "UDP" and 53 in (sport, dport) and tp.data:
+                        try:
+                            dns = dpkt.dns.DNS(tp.data)
+                        except Exception:
+                            dns = None
+                        if dns is not None and dns.qd:
+                            q = dns.qd[0]
+                            name = q.name.lower().rstrip(".")
+                            qtype = QTYPES.get(q.type, str(q.type))
+                            if dns.qr == dpkt.dns.DNS_Q:
+                                self.stats["parsed"] += 1
+                                yield self._event(ts, "dns_query", f"DNS {qtype} query for {name}", src, dst, packet,
+                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype}, source_file)
+                            else:
+                                answers = []
+                                for rr in dns.an:
+                                    if rr.type == 1 and hasattr(rr, "ip"):
+                                        answers.append(_addr(rr.ip))
+                                    elif rr.type == 28 and hasattr(rr, "ip6"):
+                                        answers.append(_addr(rr.ip6))
+                                self.stats["parsed"] += 1
+                                yield self._event(ts, "dns_response", f"DNS {qtype} response for {name}: "
+                                                  f"{', '.join(answers) or 'no address'}", src, dst, packet, SLOT_DNS, head,
+                                                  {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode},
+                                                  source_file)
+                    elif proto == "TCP" and tp.data[:8].startswith(HTTP_METHODS):
+                        method = url = host = agent = None
+                        try:
+                            req = dpkt.http.Request(tp.data)
+                            method, url = req.method, req.uri
+                            host, agent = req.headers.get("host"), req.headers.get("user-agent")
+                        except Exception:
+                            first = tp.data.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
+                            if len(first) >= 2:
+                                method, url = first[0], first[1]
+                        if method:
+                            self.stats["parsed"] += 1
+                            yield self._event(ts, "http_request", f"HTTP {method} {url} to {host or dst}", src, dst, packet,
+                                              SLOT_HTTP, head, {"method": method, "url": url, "host": host,
+                                                                "user_agent": agent, "dest_port": dport}, source_file)
+            except Exception as exc:                  # truncated or damaged capture: keep what was read
+                if len(self.unrecognized_samples) < 5:
+                    self.unrecognized_samples.append(f"capture ended early after packet {packet}: {type(exc).__name__}: {exc}")
+
+        for fl in flows.values():
+            dur = fl["last"] - fl["first"]
+            extra = {"proto": fl["proto"], "src_port": fl["sport"], "dst_port": fl["dport"], "dest_port": fl["dport"],
+                     "packets": fl["n"], "bytes": fl["bytes"], "duration_s": round(dur, 6), "tcp_flags": sorted(fl["flags"]),
+                     "initiator_certain": fl["certain"]}
+            raw = (f"pcap flow, first packet #{fl['packet']} {_iso(fl['first'])} {fl['proto']} "
+                   f"{fl['src']}:{fl['sport']} > {fl['dst']}:{fl['dport']} packets={fl['n']} bytes={fl['bytes']}")
+            self.stats["parsed"] += 1
+            yield self._event(fl["first"], "flow", f"{fl['proto']} flow {fl['src']}:{fl['sport']} -> {fl['dst']}:{fl['dport']}, "
+                              f"{fl['n']} packets, {fl['bytes']} bytes", fl["src"], fl["dst"], fl["packet"], SLOT_FLOW,
+                              raw, extra, source_file)
+        if skipped_flows:
+            self.unrecognized_samples.append(f"{skipped_flows} packets belonged to flows beyond the {MAX_FLOWS} flow limit and "
+                                             "were not tracked as flows (DNS and HTTP events are unaffected).")

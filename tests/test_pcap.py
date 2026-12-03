@@ -1,0 +1,83 @@
+import socket
+
+import dpkt
+
+from core.importer import import_evidence_file
+from database import db
+from parsers import detect_source_type
+from parsers.pcap_parser import PcapParser, is_pcap
+
+
+def frame(src, dst, l4):
+    ip = dpkt.ip.IP(src=socket.inet_aton(src), dst=socket.inet_aton(dst), p=l4.__class__ is dpkt.tcp.TCP and 6 or 17, data=l4)
+    ip.len = len(ip)
+    return bytes(dpkt.ethernet.Ethernet(dst=b"\x00" * 6, src=b"\x01" * 6, type=dpkt.ethernet.ETH_TYPE_IP, data=ip))
+
+
+def udp(sport, dport, payload):
+    u = dpkt.udp.UDP(sport=sport, dport=dport, data=payload)
+    u.ulen = len(u)
+    return u
+
+
+def make_pcap(path):
+    dns = bytes(dpkt.dns.DNS(id=1, qd=[dpkt.dns.DNS.Q(name="example.test", type=dpkt.dns.DNS_A)]))
+    http = b"GET /admin HTTP/1.1\r\nHost: example.test\r\nUser-Agent: curl/8\r\n\r\n"
+    arp = bytes(dpkt.ethernet.Ethernet(type=dpkt.ethernet.ETH_TYPE_ARP, data=b"\x00" * 28))
+    with open(path, "wb") as fh:
+        w = dpkt.pcap.Writer(fh)
+        w.writepkt(frame("10.0.0.5", "10.0.0.9", dpkt.tcp.TCP(sport=40000, dport=80, flags=dpkt.tcp.TH_SYN)), ts=1665568000.0)
+        w.writepkt(frame("10.0.0.5", "10.0.0.9", dpkt.tcp.TCP(sport=40000, dport=80, flags=dpkt.tcp.TH_PUSH | dpkt.tcp.TH_ACK,
+                                                              data=http)), ts=1665568001.5)
+        w.writepkt(frame("10.0.0.5", "10.0.0.2", udp(51000, 53, dns)), ts=1665568002.0)
+        w.writepkt(arp, ts=1665568003.0)
+
+
+def parse(tmp_path):
+    p = tmp_path / "c.pcap"
+    make_pcap(p)
+    parser = PcapParser()
+    return p, parser, list(parser.parse_file(p))
+
+
+def test_detects_pcap_by_magic(tmp_path):
+    p = tmp_path / "c.pcap"
+    make_pcap(p)
+    assert is_pcap(p) and detect_source_type(p) == "pcap"
+    txt = tmp_path / "t.log"
+    txt.write_text("hello\n")
+    assert not is_pcap(txt)
+
+
+def test_flow_dns_and_http_events(tmp_path):
+    _, parser, events = parse(tmp_path)
+    by = {}
+    for e in events:
+        by.setdefault(e.event_type, []).append(e)
+    assert sorted(by) == ["dns_query", "flow", "http_request"] and len(events) == 4
+    dns = by["dns_query"][0]
+    assert dns.extra["domain"] == "example.test" and dns.source_ip == "10.0.0.5" and dns.destination_ip == "10.0.0.2"
+    http = by["http_request"][0]
+    assert http.extra["url"] == "/admin" and http.extra["host"] == "example.test" and http.destination_ip == "10.0.0.9"
+    tcp = next(e for e in by["flow"] if e.extra["proto"] == "TCP")
+    assert tcp.extra["packets"] == 2 and tcp.extra["initiator_certain"] is True and "SYN" in tcp.extra["tcp_flags"]
+    assert tcp.source_ip == "10.0.0.5" and tcp.extra["dst_port"] == 80
+    assert dns.timestamp.isoformat() == "2022-10-12T09:46:42+00:00" and dns.tz_assumed is False
+    assert parser.stats["lines"] == 4 and parser.stats["unrecognized"] == 1       # the ARP frame
+
+
+def test_source_lines_are_unique_and_keep_packet_number(tmp_path):
+    _, _, events = parse(tmp_path)
+    assert len({e.source_line for e in events}) == len(events)
+    assert all(e.source_line // 10 == e.extra["packet"] for e in events)
+
+
+def test_import_pipeline_stores_pcap_events(tmp_path):
+    p, _, _ = parse(tmp_path)
+    conn = db.connect(tmp_path / "t.db")
+    db.init_db(conn)
+    inv = db.get_or_create_investigation(conn, "T")
+    r = import_evidence_file(conn, inv, p)
+    assert r["status"] == "imported" and r["source_type"] == "pcap" and r["events"] == 4
+    assert import_evidence_file(conn, inv, p)["status"] == "skipped_duplicate"
+    assert {x["source_type"] for x in db.fetch_events(conn, inv)} == {"pcap"}
