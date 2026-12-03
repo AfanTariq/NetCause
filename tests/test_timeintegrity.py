@@ -1,0 +1,256 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+from core import timeintegrity as ti
+from core.partial_order import build
+from core.schema import NormalizedEvent
+from core.time_experiments import fingerprint, run_experiment
+from core.timeparse import original_timestamp_text, parse_timestamp, verify_stored
+from database import db
+
+BASE = datetime(2026, 10, 12, 10, 0, 0, tzinfo=timezone.utc)
+P0 = {"verify_sample": 0}
+
+
+def make_db(tmp_path, specs, name="t.db"):
+    """specs: dicts with t (seconds from BASE), source, optional etype, host, file, ip, extra, tz. Event ids are 1..n."""
+    conn = db.connect(tmp_path / name)
+    db.init_db(conn)
+    inv = db.get_or_create_investigation(conn, "T")
+    files, lines = {}, {}
+    for s in specs:
+        fk = s.get("file", "f1")
+        if fk not in files:
+            files[fk] = db.register_file(conn, inv, f"logs/{fk}.log", f"sha-{fk}", 1, s["source"])
+        lines[fk] = lines.get(fk, 0) + 1
+        ev = NormalizedEvent(timestamp=BASE + timedelta(seconds=s["t"]), source_type=s["source"],
+                             event_type=s.get("etype", "x"), description="d", raw_evidence="raw",
+                             source_file=f"logs/{fk}.log", source_line=lines[fk], source_ip=s.get("ip"),
+                             host=s.get("host"), tz_assumed=s.get("tz", False), extra=s.get("extra", {}))
+        db.insert_events(conn, inv, files[fk], [ev])
+    conn.commit()
+    return conn, inv
+
+
+def anchor_specs(n=25, shift=120, extra_a=()):
+    out = []
+    for i in range(n):
+        out.append({"t": i * 10, "source": "dns", "etype": "dns_query", "host": "ha", "file": "fa",
+                    "extra": {"domain": f"d{i}.test", "qtype": "A"}})
+    out += list(extra_a)
+    for i in range(n):
+        out.append({"t": i * 10 + shift, "source": "dns", "etype": "dns_query", "host": "hb", "file": "fb",
+                    "extra": {"domain": f"d{i}.test", "qtype": "A"}})
+    return out
+
+
+def ev(i, src, t, f, line, untrusted=False):
+    return {"id": i, "source_type": src, "host": None, "file": f, "line": line, "ts": t, "tz_assumed": False,
+            "untrusted": untrusted}
+
+
+# ---------------------------------------------------------------- parsing and timezone
+
+def test_parse_timestamp_formats_and_timezone_flag():
+    dt, known = parse_timestamp("12/Oct/2026:10:03:05 +0200", "apache")
+    assert dt.isoformat() == "2026-10-12T08:03:05+00:00" and known
+    dt, known = parse_timestamp("12/Oct/2026:10:03:05", "apache")
+    assert dt.isoformat() == "2026-10-12T10:03:05+00:00" and not known
+    dt, known = parse_timestamp("Oct 12 10:05:45", "syslog", year=2026)
+    assert dt.isoformat() == "2026-10-12T10:05:45+00:00" and not known
+    dt, known = parse_timestamp("2022-01-18T12:17:20.123456+0000", "iso")
+    assert dt.isoformat() == "2022-01-18T12:17:20.123456+00:00" and known
+    assert parse_timestamp("2022-01-15 06:26:40", "openvpn_ait")[1] is False
+    assert parse_timestamp("Mon Oct 12 10:00:02 2026", "openvpn_native")[0].hour == 10
+    dt, known = parse_timestamp("1642205341.446", "epoch")
+    assert known and abs(dt.timestamp() - 1642205341.446) < 0.001
+
+
+def test_original_text_and_raw_record_check():
+    raw = '10.0.0.1 - - [12/Oct/2026:10:03:05 +0000] "GET / HTTP/1.1" 200 5'
+    assert original_timestamp_text("apache", raw) == ("12/Oct/2026:10:03:05 +0000", "apache")
+    assert verify_stored("apache", raw, "2026-10-12T10:03:05.000+00:00", False) == "match"
+    assert verify_stored("apache", raw, "2026-10-12T10:05:05.000+00:00", False) == "mismatch"
+    assert verify_stored("apache", raw, "2026-10-12T10:03:05.000+00:00", True) == "mismatch"
+    assert verify_stored("apache", "garbage", "2026-10-12T10:03:05.000+00:00", False) == "unparsed"
+
+
+# ---------------------------------------------------------------- inconsistencies
+
+def test_isolated_regression_and_minor_reorder(tmp_path):
+    conn, inv = make_db(tmp_path, [{"t": t, "source": "apache"} for t in (0, 100, 98, 40, 130)])
+    res = ti.run_analysis(conn, inv, params=P0)
+    assert res["counts"].get("order_regression") == 1 and "clock_step" not in res["counts"]
+    f = list(res["files"].values())[0]
+    assert f["minor"] == 1 and f["regressions"] == 1
+    rows, total = ti.fetch_anomalies(conn, res["run_id"], kind="order_regression")
+    assert total == 1 and rows[0]["event_id"] == 4 and rows[0]["event2_id"] == 3
+    assert rows[0]["detail"]["seconds_earlier"] == 58.0
+    assert "not evidence of tampering" in rows[0]["explanation"]
+
+
+def test_clock_step_makes_file_order_unreliable(tmp_path):
+    conn, inv = make_db(tmp_path, [{"t": t, "source": "apache"} for t in (0, 100, 200, 50, 60, 70)])
+    res = ti.run_analysis(conn, inv, params=P0)
+    assert res["counts"].get("clock_step") == 1 and "order_regression" not in res["counts"]
+    f = list(res["files"].values())[0]
+    assert f["steps"] == 1 and f["reliable"] is False
+
+
+def test_gap_reports_other_active_sources(tmp_path):
+    conn, inv = make_db(tmp_path, [
+        {"t": 0, "source": "dns", "file": "fd"}, {"t": 60, "source": "dns", "file": "fd"},
+        {"t": 3660, "source": "dns", "file": "fd"}, {"t": 1800, "source": "apache", "file": "fa"}])
+    res = ti.run_analysis(conn, inv, params=P0)
+    rows, _ = ti.fetch_anomalies(conn, res["run_id"], kind="gap")
+    assert len(rows) == 1 and rows[0]["source_type"] == "dns"
+    assert rows[0]["detail"]["minutes"] == 60 and rows[0]["detail"]["other_sources_active"] == ["apache"]
+    assert (rows[0]["event_id"], rows[0]["event2_id"]) == (2, 3)
+
+
+def test_timezone_assumed_is_reported_per_source(tmp_path):
+    conn, inv = make_db(tmp_path, [{"t": 0, "source": "vpn", "tz": True}, {"t": 5, "source": "vpn", "tz": True}])
+    rows, _ = ti.fetch_anomalies(conn, ti.run_analysis(conn, inv, params=P0)["run_id"], kind="timezone_assumed")
+    assert rows[0]["detail"] == {"events": 2, "assumed": 2} and rows[0]["event_id"] is None
+
+
+def test_tunnel_traffic_before_assignment(tmp_path):
+    conn, inv = make_db(tmp_path, [
+        {"t": 0, "source": "vpn", "etype": "vpn_connect", "file": "fv"},
+        {"t": 100, "source": "vpn", "etype": "vpn_address_assigned", "file": "fv", "extra": {"vpn_ip": "10.9.0.6"}},
+        {"t": 50, "source": "apache", "ip": "10.9.0.6", "file": "fa"},     # inside VPN log coverage: flagged
+        {"t": -30, "source": "apache", "ip": "10.9.0.6", "file": "fa"},    # before the VPN log began: not flagged
+        {"t": 200, "source": "apache", "ip": "10.9.0.6", "file": "fa"}])
+    rows, total = ti.fetch_anomalies(conn, ti.run_analysis(conn, inv, params=P0)["run_id"], kind="precedes_tunnel_assignment")
+    assert total == 1 and rows[0]["event_id"] == 3 and rows[0]["event2_id"] == 2
+
+
+# ---------------------------------------------------------------- anchors and offsets
+
+def test_anchor_offset_accepted(tmp_path):
+    conn, inv = make_db(tmp_path, anchor_specs())
+    res = ti.run_analysis(conn, inv, params=P0)
+    o = res["offsets"][0]
+    assert (o["status"], o["offset_seconds"], o["significant"]) == ("accepted", 120.0, True)
+    assert (o["reference_host"], o["host"], o["pairs"]) == ("ha", "hb", 25)
+    assert ti.fetch_anomalies(conn, res["run_id"], kind="cross_source_offset")[1] == 1
+
+
+def test_anchor_needs_enough_unambiguous_clustered_pairs(tmp_path):
+    few = make_db(tmp_path, anchor_specs(n=5), "a.db")
+    assert ti.run_analysis(*few, params=P0)["offsets"][0]["status"] == "insufficient"
+    dup = [{"t": 5000, "source": "dns", "etype": "dns_query", "host": "ha", "file": "fa",
+            "extra": {"domain": "d0.test", "qtype": "A"}}]
+    conn, inv = make_db(tmp_path, anchor_specs(extra_a=dup), "b.db")
+    assert ti.run_analysis(conn, inv, params=P0)["offsets"][0]["candidates"] == 24     # repeated key discarded
+    scattered = []
+    for i in range(25):
+        scattered.append({"t": i * 10, "source": "dns", "etype": "dns_query", "host": "ha", "file": "fa",
+                          "extra": {"domain": f"d{i}.test", "qtype": "A"}})
+    for i in range(25):
+        scattered.append({"t": i * 10 + i * 13, "source": "dns", "etype": "dns_query", "host": "hb", "file": "fb",
+                          "extra": {"domain": f"d{i}.test", "qtype": "A"}})
+    conn2, inv2 = make_db(tmp_path, scattered, "c.db")
+    o = ti.run_analysis(conn2, inv2, params=P0)["offsets"][0]
+    assert o["status"] == "rejected" and "cluster" in o["reason"] and o["offset_seconds"] is None
+
+
+def test_estimated_timestamp_is_separate_from_original(tmp_path):
+    conn, inv = make_db(tmp_path, anchor_specs())
+    run_id = ti.run_analysis(conn, inv, params=P0)["run_id"]
+    rows = db.fetch_events(conn, inv)
+    ti.annotate_events(conn, rows, run_id)
+    first_b = next(r for r in rows if r["host"] == "hb")
+    assert first_b["timestamp"] == "2026-10-12T10:02:00.000+00:00"            # original untouched
+    assert first_b["est"]["utc"] == "2026-10-12T10:00:00.000+00:00"
+    assert next(r for r in rows if r["host"] == "ha")["est"] is None
+
+
+# ---------------------------------------------------------------- partial order
+
+def test_unknown_order_within_tolerance():
+    po = build([ev(1, "dns", 0, 1, 1), ev(2, "dns", 10, 1, 2), ev(3, "apache", 100, 2, 1), ev(4, "auth", 102, 3, 1)],
+               tol=5, with_relation=True)
+    assert {(1, 2), (1, 3), (1, 4), (2, 3), (2, 4)} == po["before"]
+    assert po["stats"]["unknown_pairs"] == 1 and {po["unknown_pairs"][0]["a"], po["unknown_pairs"][0]["b"]} == {3, 4}
+    assert "tolerance" in po["unknown_pairs"][0]["reason"]
+
+
+def test_ordering_only_event_gets_bounds_not_a_timestamp():
+    po = build([ev(1, "dns", 0, 1, 1), ev(2, "dns", None, 1, 2), ev(3, "dns", 100, 1, 3),
+                ev(4, "apache", 200, 2, 1), ev(5, "auth", 50, 3, 1)], tol=5, with_relation=True)
+    x = next(n for n in po["nodes"] if n["id"] == 2)
+    assert x["t"] is None and x["ordering_only"] and (x["lo"], x["hi"]) == (0, 100)
+    assert (2, 3) in po["before"] and (2, 4) in po["before"]
+    assert (2, 5) not in po["before"] and (5, 2) not in po["before"]
+    assert any({u["a"], u["b"]} == {2, 5} for u in po["unknown_pairs"])
+
+
+def test_untrusted_source_is_treated_as_ordering_only():
+    po = build([ev(1, "dns", 10, 1, 1, untrusted=True), ev(2, "apache", 500, 2, 1)], tol=5, with_relation=True)
+    assert next(n for n in po["nodes"] if n["id"] == 1)["t"] is None
+    assert po["stats"]["unknown_pairs"] == 1 and po["before"] == set()
+
+
+def test_conflicting_order_is_reported_not_resolved():
+    po = build([ev(1, "dns", 100, 1, 1), ev(2, "dns", 10, 1, 2)], tol=5, with_relation=True)
+    assert len(po["conflicts"]) == 1 and set(po["conflicts"][0]["events"]) == {1, 2}
+    assert po["stats"]["conflict_pairs"] == 1 and po["before"] == set()
+    assert all(e["conflict"] for e in po["edges"])
+
+
+def test_unreliable_file_order_is_not_used():
+    po = build([ev(1, "dns", 100, 1, 1), ev(2, "dns", 10, 1, 2)], tol=5, file_reliable={1: False}, with_relation=True)
+    assert po["conflicts"] == []                       # no contradiction, because line order is not evidence here
+    assert (2, 1) in po["before"] and (1, 2) not in po["before"]
+    assert any("line order was not used" in n for n in po["notes"])
+
+
+# ---------------------------------------------------------------- missing timestamps and experiments
+
+def test_missing_timestamps_in_working_copy_become_ordering_only(tmp_path):
+    from core.time_experiments import apply_missing, make_working_copy
+    conn, inv = make_db(tmp_path, anchor_specs())
+    wc = make_working_copy(conn, inv)
+    chosen = apply_missing(wc, inv, "dns", None, 0.4, seed=7)
+    assert len(chosen) == 20
+    assert wc.execute("SELECT COUNT(*) FROM events WHERE timestamp IS NULL").fetchone()[0] == 20
+    assert ti.run_analysis(wc, inv, params=P0)["missing_timestamps"] == {"dns": 20}
+    assert apply_missing(make_working_copy(conn, inv), inv, "dns", None, 0.4, seed=7) == chosen   # reproducible
+    # the real database still has every timestamp
+    assert conn.execute("SELECT COUNT(*) FROM events WHERE timestamp IS NULL").fetchone()[0] == 0
+
+
+def test_offset_experiment_recovers_injected_change_and_preserves_evidence(tmp_path):
+    conn, inv = make_db(tmp_path, anchor_specs())
+    before = fingerprint(conn, inv)
+    rec = run_experiment(conn, inv, "offset", "dns", host="hb", seconds=60, params=P0)
+    assert rec["result"]["original_unchanged"] is True and rec["fingerprint"]["before"] == before
+    assert rec["affected"]["count"] == 25
+    row = rec["result"]["offset_recovery"][0]
+    assert (row["baseline_offset"], row["after_offset"]) == (120.0, 180.0)
+    assert row["recovered_change"] == 60.0 and row["error"] == 0.0
+    saved = ti.list_experiments(conn, inv)
+    assert len(saved) == 1 and saved[0]["params"]["seed"] == 1 and saved[0]["params"]["seconds"] == 60
+    assert fingerprint(conn, inv) == before
+
+
+def test_missing_timestamp_experiment_is_recorded(tmp_path):
+    conn, inv = make_db(tmp_path, anchor_specs())
+    rec = run_experiment(conn, inv, "missing", "dns", fraction=0.4, seed=3, params=P0)
+    assert rec["affected"]["count"] == 20
+    assert rec["result"]["after"]["missing_timestamps"] == {"dns": 20}
+    assert rec["result"]["original_unchanged"] is True
+    assert rec["result"]["order"]["after_ordering_only_events"] > 0
+
+
+# ---------------------------------------------------------------- preservation
+
+def test_analysis_never_modifies_original_evidence(tmp_path):
+    conn, inv = make_db(tmp_path, anchor_specs() + [{"t": t, "source": "apache", "file": "fx"} for t in (0, 100, 98, 40)])
+    snapshot = [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY id")]
+    fp = fingerprint(conn, inv)
+    run_id = ti.run_analysis(conn, inv)["run_id"]
+    ti.annotate_events(conn, db.fetch_events(conn, inv), run_id)
+    assert [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY id")] == snapshot
+    assert fingerprint(conn, inv) == fp

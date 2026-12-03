@@ -994,5 +994,8 @@ def api_import():
 
 from ui.answerability_page import register as register_answerability  # noqa: E402
 register_answerability(app, TEMPLATES)
+
+from ui.timeline_integrity_page import register as register_integrity  # noqa: E402
+register_integrity(app, TEMPLATES, DB_PATH)
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
