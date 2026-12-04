@@ -1,0 +1,364 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="nfORGnBUwwllM5TfRZHj">
+    <mxGraphModel dx="1818" dy="835" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;" value="Entity Relationship Diagram (ERD) — NetCause Platform" vertex="1">
+          <mxGeometry height="30" width="1000" x="500" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;fontSize=13;fontStyle=2;align=center;verticalAlign=middle;fontColor=#4A5568;" value="An Evidence-Based Network Incident Reconstruction and Investigation Platform" vertex="1">
+          <mxGeometry height="20" width="1000" x="500" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_inv" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#33507E;strokeWidth=2;fontSize=14;fontColor=#000000;" value="Investigation" vertex="1">
+          <mxGeometry height="106" width="220" x="80" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="inv_pk" parent="entity_inv" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  investigation_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="inv_name" parent="entity_inv" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="name" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="inv_desc" parent="entity_inv" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="description" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="inv_date" parent="entity_inv" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="created_date" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_run" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#33507E;strokeWidth=2;fontSize=14;fontColor=#000000;" value="InvestigationRun" vertex="1">
+          <mxGeometry height="106" width="220" x="80" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="run_pk" parent="entity_run" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  run_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="run_fk" parent="entity_run" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  investigation_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="run_date" parent="entity_run" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="run_date" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="run_status" parent="entity_run" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="status" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_evid" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#5E8F7B;strokeWidth=2;fontSize=14;fontColor=#000000;" value="EvidenceFile" vertex="1">
+          <mxGeometry height="126" width="220" x="80" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="evid_pk" parent="entity_evid" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  evidence_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="evid_fk" parent="entity_evid" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  investigation_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="evid_name" parent="entity_evid" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="file_name" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="evid_hash" parent="entity_evid" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="sha256_hash" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="evid_type" parent="entity_evid" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="file_type" vertex="1">
+          <mxGeometry height="20" width="220" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_event" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#5E8F7B;strokeWidth=2;fontSize=14;fontColor=#000000;" value="NormalizedEvent" vertex="1">
+          <mxGeometry height="146" width="220" x="600" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="event_pk" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  event_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="event_fk" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  evidence_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="event_time" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="timestamp" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="event_src" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="source_ip" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="event_dst" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="dest_ip" vertex="1">
+          <mxGeometry height="20" width="220" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="event_act" parent="entity_event" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="action" vertex="1">
+          <mxGeometry height="20" width="220" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_prov" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#5E8F7B;strokeWidth=2;fontSize=14;fontColor=#000000;" value="EventProvenance" vertex="1">
+          <mxGeometry height="106" width="220" x="600" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="prov_pk" parent="entity_prov" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  provenance_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_event_corr1" edge="1" parent="entity_prov" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="90" y="-50" />
+              <mxPoint x="90" y="150" />
+            </Array>
+            <mxPoint x="90" y="-104" as="sourcePoint" />
+            <mxPoint x="90" y="200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="prov_fk_event" parent="entity_prov" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  event_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="prov_fk_evid" parent="entity_prov" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  evidence_id" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="prov_line" parent="entity_prov" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="line_number" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_corr" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#7E5AA0;strokeWidth=2;fontSize=14;fontColor=#000000;" value="CorrelationRelationship" vertex="1">
+          <mxGeometry height="126" width="220" x="600" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="corr_pk" parent="entity_corr" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  correlation_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="corr_fk1" parent="entity_corr" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  event_id_1" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="corr_fk2" parent="entity_corr" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  event_id_2" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="corr_type" parent="entity_corr" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="relationship_type" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="corr_expl" parent="entity_corr" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="explanation" vertex="1">
+          <mxGeometry height="20" width="220" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_q" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#B03A2E;strokeWidth=2;fontSize=14;fontColor=#000000;" value="ForensicQuestion" vertex="1">
+          <mxGeometry height="106" width="220" x="1120" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="q_pk" parent="entity_q" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  question_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="q_text" parent="entity_q" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="question_text" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="q_req" parent="entity_q" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="required_evidence" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="q_cat" parent="entity_q" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="category" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_ans" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#B03A2E;strokeWidth=2;fontSize=14;fontColor=#000000;" value="AnswerabilityResult" vertex="1">
+          <mxGeometry height="126" width="220" x="1120" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="ans_pk" parent="entity_ans" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  result_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="ans_fk_q" parent="entity_ans" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  question_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="ans_fk_run" parent="entity_ans" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  run_id" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="ans_status" parent="entity_ans" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="status" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="ans_expl" parent="entity_ans" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="explanation" vertex="1">
+          <mxGeometry height="20" width="220" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_miss" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#B03A2E;strokeWidth=2;fontSize=14;fontColor=#000000;" value="MissingEvidence" vertex="1">
+          <mxGeometry height="106" width="220" x="1120" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="miss_pk" parent="entity_miss" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  missing_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="miss_fk" parent="entity_miss" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  result_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="miss_req" parent="entity_miss" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="missing_requirement" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="miss_imp" parent="entity_miss" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="impact_description" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="entity_rep" parent="1" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#F8F9FA;strokeColor=#475569;strokeWidth=2;fontSize=14;fontColor=#000000;" value="Report" vertex="1">
+          <mxGeometry height="106" width="220" x="1600" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="rep_pk" parent="entity_rep" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;fontStyle=1;" value="PK  report_id" vertex="1">
+          <mxGeometry height="20" width="220" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="rep_fk" parent="entity_rep" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=5;fontSize=12;fontColor=#000000;" value="FK  run_id" vertex="1">
+          <mxGeometry height="20" width="220" y="46" as="geometry" />
+        </mxCell>
+        <mxCell id="rep_date" parent="entity_rep" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="generated_date" vertex="1">
+          <mxGeometry height="20" width="220" y="66" as="geometry" />
+        </mxCell>
+        <mxCell id="rep_file" parent="entity_rep" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=15;fontSize=12;fontColor=#000000;" value="file_path" vertex="1">
+          <mxGeometry height="20" width="220" y="86" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_inv_run" edge="1" parent="1" source="entity_inv" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=1;entryY=0;entryDx=0;entryDy=0;" target="entity_run">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="350" y="205" />
+              <mxPoint x="350" y="405" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_inv_run_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="330" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_inv_run_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="330" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_inv_evid" edge="1" parent="1" source="entity_inv" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="entity_evid">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="350" y="205" />
+              <mxPoint x="350" y="615" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_inv_evid_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="330" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_inv_evid_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="330" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_evid_event" edge="1" parent="1" source="entity_evid" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="entity_event">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="450" y="615" />
+              <mxPoint x="450" y="225" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_evid_event_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="430" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_evid_event_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="430" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_event_prov" edge="1" parent="1" source="entity_event" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmandOne;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="entity_prov">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_event_prov_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="695" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_event_prov_2" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="695" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_prov_evid" edge="1" parent="1" source="entity_prov" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmandOne;startArrow=ERmany;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="entity_evid">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="455" />
+              <mxPoint x="500" y="615" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_prov_evid_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="480" y="440" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_prov_evid_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="480" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_event_corr1_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="695" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_event_corr1_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="695" y="580" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_event_corr2" edge="1" parent="1" source="entity_event" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0.8;exitY=1;entryX=0.8;entryY=0;" target="entity_corr">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="776" y="350" />
+              <mxPoint x="776" y="550" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_event_corr2_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="760" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_event_corr2_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="760" y="580" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_q_ans" edge="1" parent="1" source="entity_q" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="entity_ans">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_q_ans_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="1215" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_q_ans_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="1215" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_run_ans" edge="1" parent="1" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1065" y="372" />
+              <mxPoint x="1065" y="382" />
+            </Array>
+            <mxPoint x="295" y="370" as="sourcePoint" />
+            <mxPoint x="1114.9999999999995" y="380" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_run_ans_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="1050" y="395" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_run_ans_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="1050" y="405" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_ans_miss" edge="1" parent="1" source="entity_ans" style="edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="entity_miss">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_ans_miss_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="1215" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_ans_miss_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="1215" y="580" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_run_rep" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERone;rounded=0;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.5;entryX=0;entryY=0;entryDx=0;entryDy=0;" target="rep_date">
+          <mxGeometry relative="1" x="-0.0215" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="390" />
+              <mxPoint x="360" y="120" />
+              <mxPoint x="1590" y="120" />
+              <mxPoint x="1590" y="216" />
+            </Array>
+            <mxPoint x="290" y="390" as="sourcePoint" />
+            <mxPoint x="1590" y="190" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl_run_rep_1" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="1" vertex="1">
+          <mxGeometry height="20" width="20" x="1530" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_run_rep_N" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;labelBackgroundColor=#FFFFFF;" value="N" vertex="1">
+          <mxGeometry height="20" width="20" x="1530" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="legendBox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="200" width="320" x="1600" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="legendTitle" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1F2A44;" value="LEGEND (Crow&#39;s Foot Notation)" vertex="1">
+          <mxGeometry height="20" width="250" x="1615" y="610" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_pk" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1F2A44;" value="PK" vertex="1">
+          <mxGeometry height="20" width="40" x="1615" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_pk_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Primary Key" vertex="1">
+          <mxGeometry height="20" width="200" x="1660" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_fk" parent="1" style="text;html=1;fontSize=12;fontStyle=1;align=left;verticalAlign=middle;fontColor=#B03A2E;" value="FK" vertex="1">
+          <mxGeometry height="20" width="40" x="1615" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_fk_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Foreign Key" vertex="1">
+          <mxGeometry height="20" width="200" x="1660" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_1n_arrow" edge="1" parent="1" style="endArrow=ERmany;startArrow=ERone;html=1;strokeColor=#1F2A44;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1615" y="710" as="sourcePoint" />
+            <mxPoint x="1665" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_1n_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="One-to-Many Relationship" vertex="1">
+          <mxGeometry height="20" width="200" x="1675" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_11_arrow" edge="1" parent="1" style="endArrow=ERmandOne;startArrow=ERone;html=1;strokeColor=#1F2A44;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1615" y="750" as="sourcePoint" />
+            <mxPoint x="1665" y="750" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_11_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="One-to-One Relationship" vertex="1">
+          <mxGeometry height="20" width="200" x="1675" y="740" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

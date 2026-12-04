@@ -1,0 +1,273 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="nfORGnBUwwllM5TfRZHj">
+    <mxGraphModel dx="1611" dy="740" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;" value="Level 2 Data Flow Diagram (DFD) — Core Processing Subsystems" vertex="1">
+          <mxGeometry height="30" width="1000" x="500" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;fontSize=13;fontStyle=2;align=center;verticalAlign=middle;fontColor=#4A5568;" value="NetCause: Evidence Ingestion, Correlation, and Question Answerability" vertex="1">
+          <mxGeometry height="20" width="1200" x="400" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_p2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#E2E8F0;" value="" vertex="1">
+          <mxGeometry height="280" width="1920" x="40" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_p2" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=top;fontColor=#1F2A44;" value="Group 1: Evidence Ingestion &amp; Normalization (P2)" vertex="1">
+          <mxGeometry height="20" width="400" x="60" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_p4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#E2E8F0;" value="" vertex="1">
+          <mxGeometry height="280" width="1920" x="40" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_p4" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=top;fontColor=#1F2A44;" value="Group 2: Event Correlation &amp; Relationship Explanation (P4)" vertex="1">
+          <mxGeometry height="20" width="400" x="60" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_p5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#E2E8F0;" value="" vertex="1">
+          <mxGeometry height="280" width="1920" x="40" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="lbl_p5" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=top;fontColor=#1F2A44;" value="Group 3: Forensic Question Answerability Analysis (P5)" vertex="1">
+          <mxGeometry height="20" width="400" x="60" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="E1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F2A44;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;align=center;" value="E1: Digital Forensic&#xa;Investigator" vertex="1">
+          <mxGeometry height="100" width="160" x="80" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="E1_questions" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F2A44;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;align=center;" value="E1: Digital Forensic&#xa;Investigator" vertex="1">
+          <mxGeometry height="100" width="160" x="80" y="780" as="geometry" />
+        </mxCell>
+        <mxCell id="D_orig" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;overflow=hidden;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;align=left;spacingLeft=10;" value="D2: Original Evidence&#xa;Metadata Store" vertex="1">
+          <mxGeometry height="50" width="200" x="300" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="D_hash" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;overflow=hidden;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;align=left;spacingLeft=10;" value="D2.1: SHA-256&#xa;Hash Records" vertex="1">
+          <mxGeometry height="50" width="200" x="680" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-1" edge="1" parent="1" source="D_norm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="P4_4" value="">
+          <mxGeometry relative="1" x="-0.1765" as="geometry">
+            <Array as="points">
+              <mxPoint x="1500" y="360" />
+              <mxPoint x="940" y="360" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="D_norm" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;overflow=hidden;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;align=left;spacingLeft=10;" value="D3: Normalized&#xa;Event Store" vertex="1">
+          <mxGeometry height="50" width="200" x="1400" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="D_corr" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;overflow=hidden;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;align=left;spacingLeft=10;" value="D4: Correlation&#xa;Results Store" vertex="1">
+          <mxGeometry height="50" width="200" x="1400" y="580" as="geometry" />
+        </mxCell>
+        <mxCell id="D_qcat" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;overflow=hidden;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;align=left;spacingLeft=10;" value="D_QC: Forensic Question&#xa;Catalog" vertex="1">
+          <mxGeometry height="50" width="200" x="380" y="880" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.1 Receive&#xa;Evidence File" vertex="1">
+          <mxGeometry height="70" width="120" x="320" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.2 Validate&#xa;File Type &amp; Metadata" vertex="1">
+          <mxGeometry height="70" width="120" x="480" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.3 Calculate&#xa;SHA-256 Hash" vertex="1">
+          <mxGeometry height="70" width="120" x="640" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.4 Select Source-&#xa;Specific Parser" vertex="1">
+          <mxGeometry height="70" width="120" x="800" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.5 Extract&#xa;Raw Log Records" vertex="1">
+          <mxGeometry height="70" width="120" x="960" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.6 Normalize&#xa;Event Attributes" vertex="1">
+          <mxGeometry height="70" width="120" x="1120" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.7 Attach&#xa;Source Provenance" vertex="1">
+          <mxGeometry height="70" width="120" x="1280" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P2_8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P2.8 Store&#xa;Normalized Events" vertex="1">
+          <mxGeometry height="70" width="120" x="1440" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="P4_1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P4.1 Retrieve Events&#xa;for Correlation" vertex="1">
+          <mxGeometry height="70" width="120" x="320" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="P4_2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P4.2 Compare&#xa;Shared Identifiers" vertex="1">
+          <mxGeometry height="70" width="120" x="480" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="P4_3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P4.3 Evaluate&#xa;Multi-Attribute Matches" vertex="1">
+          <mxGeometry height="70" width="120" x="680" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="P4_4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P4.4 Evaluate&#xa;Temporal Associations" vertex="1">
+          <mxGeometry height="70" width="120" x="880" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="P4_5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P4.5 Assign Relationship&#xa;Explanation &amp; Store Results" vertex="1">
+          <mxGeometry height="70" width="150" x="1080" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="P5_1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P5.1 Select&#xa;Forensic Question" vertex="1">
+          <mxGeometry height="70" width="120" x="320" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="P5_2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P5.2 Retrieve Required&#xa;Evidence Attributes" vertex="1">
+          <mxGeometry height="70" width="140" x="480" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="P5_3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P5.3 Compare Requirements&#xa;with Available Evidence" vertex="1">
+          <mxGeometry height="70" width="160" x="680" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="P5_4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P5.4 Identify&#xa;Missing Requirements" vertex="1">
+          <mxGeometry height="70" width="130" x="900" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="P5_5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=2;fontSize=10;fontStyle=1;fontColor=#000000;" value="P5.5 Produce&#xa;Answerability Result" vertex="1">
+          <mxGeometry height="70" width="120" x="1100" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="ann_preserve" parent="1" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;fillColor=#FFF2CC;strokeColor=#D6B656;fontSize=10;fontColor=#000000;align=left;spacingLeft=5;size=15;" value="NOTE: Original files are never modified.&#xa;Only metadata and hashes are extracted." vertex="1">
+          <mxGeometry height="50" width="200" x="420" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="ann_provenance" parent="1" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;fillColor=#FFF2CC;strokeColor=#D6B656;fontSize=10;fontColor=#000000;align=left;spacingLeft=5;size=15;" value="NOTE: Normalized events retain&#xa;explicit source references" vertex="1">
+          <mxGeometry height="50" width="160" x="1270" y="225" as="geometry" />
+        </mxCell>
+        <mxCell id="ann_causality" parent="1" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;fillColor=#FFF2CC;strokeColor=#D6B656;fontSize=10;fontColor=#000000;align=left;spacingLeft=5;size=15;" value="NOTE: Correlation results indicate&#xa;association/co-occurrence. They are&#xa;NOT automatically treated as proof&#xa;of causality." vertex="1">
+          <mxGeometry height="60" width="200" x="1080" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="f_E1_P2_1" edge="1" parent="1" source="E1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_1" value="Evidence File">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_1_P2_2" edge="1" parent="1" source="P2_1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_2" value="File Data">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_2_Dorig" edge="1" parent="1" source="P2_2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="D_orig" value="Metadata">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="540" y="260" />
+              <mxPoint x="400" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f_P2_2_P2_3" edge="1" parent="1" source="P2_2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_3" value="Validated File">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_3_Dhash" edge="1" parent="1" source="P2_3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="D_hash" value="SHA-256 Hash">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_3_P2_4" edge="1" parent="1" source="P2_3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_4" value="Verified File">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_4_P2_5" edge="1" parent="1" source="P2_4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_5" value="File &amp; Parser">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_5_P2_6" edge="1" parent="1" source="P2_5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_6" value="Raw Records">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_6_P2_7" edge="1" parent="1" source="P2_6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_7" value="Normalized Data">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_7_P2_8" edge="1" parent="1" source="P2_7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P2_8" value="Provenance&#xa;Attached">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P2_8_Dnorm" edge="1" parent="1" source="P2_8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="D_norm" value="Normalized&#xa;Events">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_Dnorm_P4_1" edge="1" parent="1" source="D_norm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.5;entryY=0;exitDx=0;exitDy=0;" target="P4_1" value="Stored Events">
+          <mxGeometry relative="1" x="0.0009" as="geometry">
+            <Array as="points">
+              <mxPoint x="1380" y="305" />
+              <mxPoint x="1380" y="400" />
+              <mxPoint x="380" y="400" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f_P4_1_P4_2" edge="1" parent="1" source="P4_1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P4_2" value="Retrieved Events">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P4_2_P4_3" edge="1" parent="1" source="P4_2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P4_3" value="Shared IDs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P4_3_P4_4" edge="1" parent="1" source="P4_3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P4_4" value="Attribute Matches">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P4_4_P4_5" edge="1" parent="1" source="P4_4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P4_5" value="Temporal Links">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P4_5_Dcorr" edge="1" parent="1" source="P4_5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.8;exitY=1;entryX=0.2;entryY=0;" target="D_corr" value="Correlations &amp;&#xa;Explanations">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_E1_P5_1" edge="1" parent="1" source="E1_questions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P5_1" value="Question Selection">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_Dqcat_P5_1" edge="1" parent="1" source="D_qcat" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" target="P5_1" value="Selected Question">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P5_1_P5_2" edge="1" parent="1" source="P5_1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P5_2" value="Question ID">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P5_2_P5_3" edge="1" parent="1" source="P5_2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P5_3" value="Required Attributes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P5_3_P5_4" edge="1" parent="1" source="P5_3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P5_4" value="Comparison Result">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_P5_4_P5_5" edge="1" parent="1" source="P5_4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="P5_5" value="Missing Items">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f_Dnorm_P5_3" edge="1" parent="1" source="D_norm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.1;exitY=0.5;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" target="P5_3" value="Available Events">
+          <mxGeometry relative="1" x="0.1668" as="geometry">
+            <Array as="points">
+              <mxPoint x="1400" y="330" />
+              <mxPoint x="1560" y="330" />
+              <mxPoint x="1560" y="680" />
+              <mxPoint x="720" y="680" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f_Dcorr_P5_3" edge="1" parent="1" source="D_corr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.123;exitY=1.034;entryX=0.5;entryY=0;exitDx=0;exitDy=0;exitPerimeter=0;" target="P5_3" value="Correlation Evidence">
+          <mxGeometry relative="1" x="0.0147" as="geometry">
+            <Array as="points">
+              <mxPoint x="1424.6" y="605" />
+              <mxPoint x="1420" y="605" />
+              <mxPoint x="1420" y="650" />
+              <mxPoint x="760" y="650" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f_P5_5_E1" edge="1" parent="1" source="P5_5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=10;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=1;" target="E1_questions" value="Answerability&#xa;Result">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1160" y="940" />
+              <mxPoint x="160" y="940" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legendBox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="220" width="460" x="1500" y="1020" as="geometry" />
+        </mxCell>
+        <mxCell id="legendTitle" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1F2A44;" value="LEGEND" vertex="1">
+          <mxGeometry height="20" width="200" x="1515" y="1030" as="geometry" />
+        </mxCell>
+        <mxCell id="legP" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="1515" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="legPT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Process" vertex="1">
+          <mxGeometry height="20" width="200" x="1570" y="1065" as="geometry" />
+        </mxCell>
+        <mxCell id="legD" parent="1" style="shape=partialRectangle;html=1;whiteSpace=wrap;connectable=1;fillColor=#FFFFFF;top=1;bottom=1;left=0;right=0;strokeColor=#1F2A44;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="1515" y="1105" as="geometry" />
+        </mxCell>
+        <mxCell id="legDT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Data Store" vertex="1">
+          <mxGeometry height="20" width="200" x="1570" y="1110" as="geometry" />
+        </mxCell>
+        <mxCell id="legE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1F2A44;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="1515" y="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="legET" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="External Entity" vertex="1">
+          <mxGeometry height="20" width="200" x="1570" y="1155" as="geometry" />
+        </mxCell>
+        <mxCell id="legF" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=2;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1515" y="1200" as="sourcePoint" />
+            <mxPoint x="1555" y="1200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legFT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Data Flow" vertex="1">
+          <mxGeometry height="20" width="200" x="1570" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="legN" parent="1" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;fillColor=#FFF2CC;strokeColor=#D6B656;size=15;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="1515" y="1240" as="geometry" />
+        </mxCell>
+        <mxCell id="legNT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Implementation Note" vertex="1">
+          <mxGeometry height="20" width="200" x="1570" y="1245" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

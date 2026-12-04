@@ -1,0 +1,134 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="nfORGnBUwwllM5TfRZHj">
+    <mxGraphModel dx="1244" dy="571" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;" value="UML Deployment Diagram — NetCause Platform" vertex="1">
+          <mxGeometry height="30" width="800" x="300" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;fontSize=13;fontStyle=2;align=center;verticalAlign=middle;fontColor=#4A5568;" value="Local Academic Environment Deployment" vertex="1">
+          <mxGeometry height="20" width="800" x="300" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="node_ws" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#1F2A44;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=10;" value="Investigator Workstation" vertex="1">
+          <mxGeometry height="400" width="300" x="50" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="artifact_browser" parent="1" style="shape=module;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" value="«artifact»&#xa;Web Browser" vertex="1">
+          <mxGeometry height="60" width="200" x="100" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="node_app" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#1F2A44;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=10;" value="Local Application Host" vertex="1">
+          <mxGeometry height="800" width="600" x="450" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="node_python" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#E5F1EC;strokeColor=#2F5E4B;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=8;" value="Python Runtime" vertex="1">
+          <mxGeometry height="520" width="540" x="480" y="220" as="geometry" />
+        </mxCell>
+        <mxCell id="artifact_streamlit" parent="1" style="shape=module;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" value="«artifact»&#xa;Streamlit Application" vertex="1">
+          <mxGeometry height="60" width="200" x="650" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="artifact_evid_mod" parent="1" style="shape=module;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5E8F7B;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" value="«component»&#xa;Evidence Processing&#xa;Modules" vertex="1">
+          <mxGeometry height="80" width="180" x="520" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="artifact_corr_mod" parent="1" style="shape=module;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#7E5AA0;strokeWidth=1.5;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" value="«component»&#xa;Correlation &amp;&#xa;Answerability Modules" vertex="1">
+          <mxGeometry height="80" width="180" x="800" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="node_db" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#FBF3E6;strokeColor=#B58956;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=10;" value="SQLite Database" vertex="1">
+          <mxGeometry height="150" width="220" x="1100" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="db_file" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#FFFFFF;strokeColor=#B58956;strokeWidth=1.5;fontSize=12;fontColor=#000000;" value="netcause.db" vertex="1">
+          <mxGeometry height="80" width="160" x="1130" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="node_orig" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#FBF3E6;strokeColor=#B58956;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=10;" value="Original Evidence&#xa;Storage Directory" vertex="1">
+          <mxGeometry height="150" width="220" x="1100" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="orig_folder" parent="1" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58956;strokeWidth=1.5;fontSize=12;fontColor=#000000;" value="«folder»&#xa;/evidence/raw/" vertex="1">
+          <mxGeometry height="70" width="140" x="1140" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="node_rep" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#FBF3E6;strokeColor=#B58956;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=top;spacingTop=10;" value="Report Output&#xa;Directory" vertex="1">
+          <mxGeometry height="150" width="220" x="1100" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="rep_folder" parent="1" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58956;strokeWidth=1.5;fontSize=12;fontColor=#000000;" value="«folder»&#xa;/reports/output/" vertex="1">
+          <mxGeometry height="70" width="140" x="1140" y="810" as="geometry" />
+        </mxCell>
+        <mxCell id="arrow_http" edge="1" parent="1" source="artifact_browser" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2A44;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="artifact_streamlit" value="HTTP / Localhost&#xa;«protocol»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arrow_app_mods" edge="1" parent="1" source="artifact_corr_mod" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2F5E4B;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0;entryX=0.5;entryY=0;exitDx=10;exitDy=0;exitPerimeter=0;" value="Process Execution">
+          <mxGeometry relative="1" x="-0.2" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="819.9999999999998" y="420.0000000000001" as="sourcePoint" />
+            <mxPoint x="820.0000000000002" y="320.0000000000001" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="arrow_evid_mods" edge="1" parent="1" source="node_python" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2F5E4B;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=1;entryX=0.25;entryY=0;" target="artifact_evid_mod" value="Parse / Normalize">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arrow_corr_mods" edge="1" parent="1" source="node_python" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7E5AA0;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.75;exitY=1;entryX=0.75;entryY=0;" target="artifact_corr_mod" value="Correlate / Analyze">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="arrow_db" edge="1" parent="1" source="artifact_evid_mod" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#B58956;strokeWidth=1.5;endArrow=block;endFill=1;startArrow=block;startFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=1;entryX=0;entryY=0.5;exitDx=0;exitDy=0;" target="db_file" value="SQL Queries&#xa;(Read/Write)">
+          <mxGeometry relative="1" x="-0.0635" as="geometry">
+            <Array as="points">
+              <mxPoint x="700" y="500" />
+              <mxPoint x="1050" y="500" />
+              <mxPoint x="1050" y="340" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="arrow_read_orig" edge="1" parent="1" source="artifact_evid_mod" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#B58956;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" target="orig_folder" value="Read Original&#xa;Evidence Files">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="610" y="490" />
+              <mxPoint x="610" y="610" />
+              <mxPoint x="1080" y="610" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="arrow_write_rep" edge="1" parent="1" source="artifact_corr_mod" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" target="rep_folder" value="Write Report Files">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="890" y="490" />
+              <mxPoint x="890" y="850" />
+              <mxPoint x="1120" y="850" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legendBox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="230" width="280" x="100" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="legendTitle" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1F2A44;" value="LEGEND" vertex="1">
+          <mxGeometry height="20" width="100" x="115" y="660" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_node" parent="1" style="shape=umlNode;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#1F2A44;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="115" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_node_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Deployment Node (Device / Env)" vertex="1">
+          <mxGeometry height="20" width="200" x="170" y="695" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_art" parent="1" style="shape=module;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=1.5;" value="" vertex="1">
+          <mxGeometry height="30" width="40" x="115" y="735" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_art_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Artifact / Component" vertex="1">
+          <mxGeometry height="20" width="200" x="170" y="740" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_prot" edge="1" parent="1" style="endArrow=block;endFill=1;startArrow=block;startFill=1;html=1;strokeColor=#1F2A44;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="115" y="785" as="sourcePoint" />
+            <mxPoint x="155" y="785" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_prot_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Communication / Protocol" vertex="1">
+          <mxGeometry height="20" width="200" x="170" y="775" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_flow" edge="1" parent="1" style="endArrow=block;endFill=1;html=1;strokeColor=#2F5E4B;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="115" y="825" as="sourcePoint" />
+            <mxPoint x="155" y="825" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_flow_t" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Data / Execution Flow" vertex="1">
+          <mxGeometry height="20" width="200" x="170" y="815" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,211 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="nfORGnBUwwllM5TfRZHj">
+    <mxGraphModel dx="1842" dy="845" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=20;fontStyle=1;align=center;verticalAlign=middle;fontColor=#1F2A44;" value="UML Misuse Case Diagram — NetCause Platform" vertex="1">
+          <mxGeometry height="30" width="1000" x="500" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;fontSize=13;fontStyle=2;align=center;verticalAlign=middle;fontColor=#4A5568;" value="Security Threat Modeling and Mitigation for Network Forensic Investigation" vertex="1">
+          <mxGeometry height="20" width="1000" x="500" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="systemBoundary" parent="1" style="shape=rect;whiteSpace=wrap;html=1;fillColor=#F8F9FA;strokeColor=#64748B;strokeWidth=2;dashed=1;dashPattern=8 4;verticalAlign=top;align=center;fontSize=16;fontStyle=1;fontColor=#334155;spacingTop=10;" value="NetCause Platform" vertex="1">
+          <mxGeometry height="1050" width="1200" x="350" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="actor_inv" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#1F2A44;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#000000;" value="Digital Forensic&#xa;Investigator" vertex="1">
+          <mxGeometry height="160" width="80" x="80" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="actor_misuser" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#FFFFFF;strokeColor=#B03A2E;strokeWidth=2;fontSize=14;fontStyle=1;fontColor=#000000;" value="Misuser&#xa;(Internal / External)" vertex="1">
+          <mxGeometry height="160" width="80" x="1820" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-2" edge="1" parent="1" source="uc_import" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="sec_validate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_import" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Import Evidence" vertex="1">
+          <mxGeometry height="50" width="220" x="400" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-3" edge="1" parent="1" source="uc_verify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="sec_hash">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_verify" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Verify Evidence Integrity" vertex="1">
+          <mxGeometry height="50" width="220" x="400" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-4" edge="1" parent="1" source="uc_correlate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="sec_display_corr">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_correlate" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Correlate Events" vertex="1">
+          <mxGeometry height="50" width="220" x="400" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-5" edge="1" parent="1" source="uc_eval" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="sec_display_lim">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_eval" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Evaluate Forensic Questions" vertex="1">
+          <mxGeometry height="50" width="220" x="400" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="F4GbRyN1sOLAqZK1gUXK-6" edge="1" parent="1" source="uc_report" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="sec_restrict">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uc_report" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Generate Investigation Report" vertex="1">
+          <mxGeometry height="50" width="220" x="400" y="850" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_upload" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Upload Corrupted or&#xa;Unsupported Evidence" vertex="1">
+          <mxGeometry height="60" width="220" x="1280" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_modify" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Modify Original Evidence" vertex="1">
+          <mxGeometry height="50" width="220" x="1280" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_misinterpret" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Misinterpret Correlation&#xa;as Causation" vertex="1">
+          <mxGeometry height="60" width="220" x="1280" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_missing" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Treat Missing Evidence as&#xa;Proof of Non-Occurrence" vertex="1">
+          <mxGeometry height="60" width="220" x="1280" y="510" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_unsupported" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Produce Unsupported&#xa;Investigative Conclusion" vertex="1">
+          <mxGeometry height="60" width="220" x="1280" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="mc_unauth" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;fontSize=13;fontStyle=1;fontColor=#000000;" value="Access Investigation Data&#xa;Without Authorization" vertex="1">
+          <mxGeometry height="60" width="220" x="1280" y="820" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_validate" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Validate&#xa;Evidence Format" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_hash" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Verify&#xa;SHA-256 Hash" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_preserve" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Preserve&#xa;Original Evidence" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_display_corr" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Display Correlation&#xa;Explanation" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_display_lim" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Display Evidence&#xa;Limitations" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_review" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=12;fontStyle=1;fontColor=#000000;" value="Require Analyst&#xa;Review" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="710" as="geometry" />
+        </mxCell>
+        <mxCell id="sec_restrict" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;fontSize=11;fontStyle=1;fontColor=#000000;" value="Restrict Unauthorized&#xa;Access (where configured)" vertex="1">
+          <mxGeometry height="60" width="180" x="850" y="840" as="geometry" />
+        </mxCell>
+        <mxCell id="a_inv_import" edge="1" parent="1" source="actor_inv" style="endArrow=none;html=1;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.25;entryX=0;entryY=0.5;" target="uc_import">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="200" y="340" />
+              <mxPoint x="200" y="175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a_inv_verify" edge="1" parent="1" source="actor_inv" style="endArrow=none;html=1;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.25;entryX=0;entryY=0.5;" target="uc_verify">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="250" y="340" />
+              <mxPoint x="250" y="275" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a_inv_corr" edge="1" parent="1" source="actor_inv" style="endArrow=none;html=1;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" target="uc_correlate">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="200" y="420" />
+              <mxPoint x="200" y="475" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a_inv_eval" edge="1" parent="1" source="actor_inv" style="endArrow=none;html=1;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" target="uc_eval">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="250" y="420" />
+              <mxPoint x="250" y="675" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a_inv_report" edge="1" parent="1" source="actor_inv" style="endArrow=none;html=1;strokeColor=#1F2A44;strokeWidth=1.5;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" target="uc_report">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="300" y="420" />
+              <mxPoint x="300" y="875" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="a_mis_upload" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.25;entryX=1;entryY=0.5;" target="mc_upload">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a_mis_modify" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.25;entryX=1;entryY=0.5;" target="mc_modify">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a_mis_misint" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_misinterpret">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a_mis_missing" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_missing">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a_mis_unsupported" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.75;entryX=1;entryY=0.5;" target="mc_unsupported">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a_mis_unauth" edge="1" parent="1" source="actor_misuser" style="endArrow=none;html=1;strokeColor=#B03A2E;strokeWidth=1.5;exitX=0;exitY=0.75;entryX=1;entryY=0.5;" target="mc_unauth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_validate" edge="1" parent="1" source="sec_validate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_upload" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_hash" edge="1" parent="1" source="sec_hash" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_modify" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_preserve" edge="1" parent="1" source="sec_preserve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_modify" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1180" y="390" />
+              <mxPoint x="1180" y="295" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m_corr" edge="1" parent="1" source="sec_display_corr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_misinterpret" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_limit" edge="1" parent="1" source="sec_display_lim" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_missing" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_review" edge="1" parent="1" source="sec_review" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=11;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_unsupported" value="«mitigate»">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_restrict" edge="1" parent="1" source="sec_restrict" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;fontSize=10;fontColor=#1E8449;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="mc_unauth" value="«mitigate» (if access control configured)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="legendBox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="160" width="300" x="1600" y="1020" as="geometry" />
+        </mxCell>
+        <mxCell id="legendTitle" parent="1" style="text;html=1;fontSize=14;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1F2A44;" value="LEGEND" vertex="1">
+          <mxGeometry height="20" width="100" x="1615" y="1030" as="geometry" />
+        </mxCell>
+        <mxCell id="legLUC" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#33507E;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="20" width="40" x="1615" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="legLUCT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Legitimate Use Case" vertex="1">
+          <mxGeometry height="20" width="200" x="1670" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="legMUC" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#FDF2F2;strokeColor=#B03A2E;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="20" width="40" x="1615" y="1095" as="geometry" />
+        </mxCell>
+        <mxCell id="legMUCT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Misuse Case" vertex="1">
+          <mxGeometry height="20" width="200" x="1670" y="1095" as="geometry" />
+        </mxCell>
+        <mxCell id="legSEC" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E8F8F5;strokeColor=#1E8449;strokeWidth=2;" value="" vertex="1">
+          <mxGeometry height="20" width="40" x="1615" y="1130" as="geometry" />
+        </mxCell>
+        <mxCell id="legSECT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="Security / Mitigation UC" vertex="1">
+          <mxGeometry height="20" width="200" x="1670" y="1130" as="geometry" />
+        </mxCell>
+        <mxCell id="legArrow" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=8 4;strokeColor=#1E8449;strokeWidth=1.5;endArrow=open;endFill=0;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1615" y="1170" as="sourcePoint" />
+            <mxPoint x="1655" y="1170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legArrowT" parent="1" style="text;html=1;fontSize=12;align=left;verticalAlign=middle;fontColor=#000000;" value="«mitigate»" vertex="1">
+          <mxGeometry height="20" width="200" x="1670" y="1160" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
