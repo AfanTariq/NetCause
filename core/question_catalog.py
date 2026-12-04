@@ -44,7 +44,7 @@ def _attr(field, sources, etypes=None, **kw):
     return d
 
 
-NET = ["apache", "suricata", "firewall", "vpn"]
+NET = ["apache", "suricata", "firewall", "vpn", "pcap"]
 SENSORS = ["suricata", "firewall"]
 
 CORE_QUESTIONS = [
@@ -58,7 +58,7 @@ CORE_QUESTIONS = [
      "question": "Which destination was contacted?",
      "description": "Needs a destination address from a network sensor. A DNS name is weaker evidence.",
      "requirements": [{"kind": "any_of", "options": [
-         dict(_attr("destination_ip", SENSORS), credit=1.0),
+         dict(_attr("destination_ip", SENSORS + ["pcap"]), credit=1.0),
          dict(_attr("extra.domain", ["dns"], ["dns_query"]), credit=0.5)]}],
      "limitations": ["A DNS query shows a name was looked up. It does not show that a connection to that name was made."]},
     {"id": "Q-DOMAIN", "category": "Network activity",
