@@ -710,8 +710,9 @@ def make_report(sel):
         report["sufficiency"] = []
         report["sufficiency_summary"] = summarize([])
     if "missing" in sel:
-        report["missing_evidence"] = missing_lines(missing_evidence(g.conn, g.inv_id, run_id, start, end))
-    return report, run_id
+        from core.missing_context import analyze as ctx_analyze, context_lines
+        report["missing_evidence"] = context_lines(ctx_analyze(g.conn, g.inv_id, run_id, start, end))
+        return report, run_id
 
 
 # ---------------------------------------------------------------- routes
@@ -1000,5 +1001,8 @@ register_integrity(app, TEMPLATES, DB_PATH)
 
 from ui.visibility_page import register as register_visibility  # noqa: E402
 register_visibility(app, TEMPLATES, DB_PATH)
+
+from ui.missing_page import register as register_missing  # noqa: E402
+register_missing(app, TEMPLATES, DB_PATH)
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)

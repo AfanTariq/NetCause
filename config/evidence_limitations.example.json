@@ -1,0 +1,13 @@
+{
+  "limitations": [
+    {
+      "id": "DNS-RETENTION",
+      "kind": "retention",
+      "source": "dns",
+      "description": "The resolver kept query logs for 7 days only.",
+      "from": null,
+      "to": "2022-01-14 00:00",
+      "documented_by": "system administrator, ticket 123"
+    }
+  ]
+}
