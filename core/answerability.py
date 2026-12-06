@@ -221,10 +221,13 @@ def _eval_attribute(ctx, spec):
         missing = f"No {_src(sources)}{_et(etypes)} events in the selected scope, so {field} cannot be read."
     elif pop / total >= thr:
         state, missing = MET, ""
+        below = [f"{s}: {v['p']} of {v['n']}" for s, v in sorted(stats.items()) if v["n"] and v["p"] / v["n"] < thr]
+        if below:
+            notes.append("Met in aggregate, but these sources fall below the threshold on their own: " + ", ".join(below)
+                         + ". Their records do not carry the attribute.")
     elif pop > 0:
         state = PART
-        missing = (f"{field} is populated in only {pop / total:.1%} of the {total} stored events "
-                   f"(at least {thr:.0%} required).")
+        missing = f"{field} is populated in only {pop / total:.1%} of the {total} stored events (at least {thr:.0%} required)."
         notes.append(ATTR_NOTE)
     else:
         state = MISSING

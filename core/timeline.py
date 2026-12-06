@@ -124,12 +124,12 @@ def get_event_links(conn, event_id, run_id):
     return links
 
 
-def timezone_note(events):
+def timezone_note(events, scope="events shown on this page"):
     assumed = sum(1 for e in events if e.get("tz_assumed"))
     if not assumed:
         return None
-    return (f"{assumed} of {len(events)} events come from logs without timezone information, so UTC was "
-            "assumed. Ordering against other sources depends on that assumption and on clock accuracy.")
+    return (f"{assumed} of the {len(events)} {scope} come from logs without a timezone, so UTC was assumed. This count covers only "
+            "those events. The whole-investigation figure is on the Overview page and in the report's timestamp statistics.")
 def previous_event_gap(conn, event_id):
     """Seconds between this event and the previous parsed event in the same file (negative = earlier)."""
     row = conn.execute(

@@ -8,6 +8,11 @@ from core.correlation import latest_run_id, list_runs
 from core.missing_context import analyze, to_markdown
 from core.timeutil import to_bound
 from database import db
+# ui/missing_page.py: replace "from core.missing_context import analyze, to_markdown" with
+from core.findings import analyze
+from core.missing_context import to_markdown
+# core/missing_experiments.py: replace "from core.missing_context import analyze" with
+from core.findings import analyze
 
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}

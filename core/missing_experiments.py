@@ -13,7 +13,11 @@ from core.missing_context import analyze
 from core.question_catalog import NAME_RE
 from core.time_experiments import fingerprint, make_working_copy
 from core.timeutil import to_bound
-
+# ui/missing_page.py: replace "from core.missing_context import analyze, to_markdown" with
+#from core.findings import analyze
+from core.missing_context import to_markdown
+# core/missing_experiments.py: replace "from core.missing_context import analyze" with
+#from core.findings import analyze
 KINDS = ("remove_source", "remove_records", "remove_attribute", "collection_limit", "retention_limit")
 FIELD_RE = re.compile(r"^(source_ip|destination_ip|username|host|extra\.[A-Za-z0-9_]+)$")
 TABLES_SQL = """

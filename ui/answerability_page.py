@@ -1,12 +1,13 @@
 """Sufficiency page, rebuilt on the Forensic Question Answerability Engine."""
 import json
+from tracemalloc import start
 
 from flask import Response, g, redirect, render_template, request, url_for
 
 from core.answerability import evaluate_investigation
 from core.correlation import latest_run_id, list_runs
 from core.timeutil import to_bound
-
+from core.shared import answerability
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}
 {% set cls = {'Supported': 'ok', 'Partially supported': 'part', 'Unsupported': 'no', 'met': 'ok', 'partial': 'part', 'missing': 'no'} %}
@@ -120,7 +121,8 @@ def page():
         return redirect(url_for("import_page"))
     run_id = _run_id()
     start, end, note = _bounds()
-    res = evaluate_investigation(g.conn, g.inv_id, run_id, start, end)
+    res = answerability(g.conn, g.inv_id, run_id, start, end)          # in page()
+    res = dict(answerability(g.conn, g.inv_id, _run_id(), start, end))  # in export(), before adding 'investigation'
     return render_template("sufficiency.html", res=res, run_id=run_id, runs=list_runs(g.conn, g.inv_id),
                            cats=sorted({q["category"] for q in res["questions"]}), scope_note=note)
 
@@ -129,7 +131,8 @@ def export():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     start, end, _ = _bounds()
-    res = evaluate_investigation(g.conn, g.inv_id, _run_id(), start, end)
+    res = answerability(g.conn, g.inv_id, run_id, start, end)          # in page()
+    res = dict(answerability(g.conn, g.inv_id, _run_id(), start, end))  # in export(), before adding 'investigation'
     res["investigation"] = g.inv_name
     return Response(json.dumps(res, indent=2, default=str), mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=netcause_answerability.json"})

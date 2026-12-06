@@ -29,6 +29,9 @@ from database import db
 from parsers import PARSERS
 from reports.report_generator import build_report, write_json, write_pdf
 from ui.graph_view import render_graph_html
+# imports: add
+from core.shared import answerability as shared_answerability
+
 
 DB_PATH = os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
 MAX_SCOPE_WITHOUT_DATES = 400_000
@@ -699,7 +702,8 @@ def report_selection():
 def make_report(sel):
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
     start, end = bound(request.args.get("start")), bound(request.args.get("end"))
-    report = build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end)
+    report = build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end, verify_hashes=bool(request.args.get("verify")))
+    report["include"] = list(sel)
     if "inventory" not in sel:
         report["evidence_files"] = []
     if "relationships" not in sel:
@@ -709,10 +713,8 @@ def make_report(sel):
     if "answerability" not in sel:
         report["sufficiency"] = []
         report["sufficiency_summary"] = summarize([])
-    if "missing" in sel:
-        from core.missing_context import analyze as ctx_analyze, context_lines
-        report["missing_evidence"] = context_lines(ctx_analyze(g.conn, g.inv_id, run_id, start, end))
-        return report, run_id
+    report["missing_evidence"] = report["missing_lines"] if "missing" in sel else []
+    return report, run_id
 
 
 # ---------------------------------------------------------------- routes
@@ -753,12 +755,14 @@ def overview():
     if run_id:
         rel_cats = {r["category"]: r["n"] for r in g.conn.execute(
             "SELECT category, COUNT(*) AS n FROM relationships WHERE run_id = ? GROUP BY category", (run_id,))}
-    items = assess(g.conn, g.inv_id, run_id)
+
+    res = shared_answerability(g.conn, g.inv_id, run_id, None, None)
+
     return render_template(
         "overview.html", stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
         files=files, runs=list_runs(g.conn, g.inv_id), hours=hours, unit=unit, run_id=run_id,
         rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
-        items=items, summary=summarize(items),
+        items=res["questions"], summary=res["summary"],
         unrecognized=sum(f["lines_unrecognized"] for f in files))
 
 
