@@ -183,3 +183,10 @@ cython_debug/
 data/
 *.db
 docs/dataset_files.txt
+
+*.db.bak*
+*.bak-*
+data/
+*.db
+*.pcap
+docs/dataset_files.txt
