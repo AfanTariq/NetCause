@@ -134,6 +134,7 @@ CORE_QUESTIONS = [
      "description": "Needs Suricata or firewall records.",
      "requirements": [_src(SENSORS)],
      "limitations": []},
+     
 ]
 
 
@@ -304,3 +305,47 @@ def load_catalog(include_custom=True, custom_path=None):
                 questions.append(q)
                 n_custom += 1
     return questions, warnings, n_custom
+# ---- evidence-capability-aware requirements (decoded capture records may satisfy DNS and HTTP questions) ----
+_OVERRIDES = {
+    "Q-DOMAIN": {"id": "Q-DOMAIN", "category": "Network activity", "question": "Which domain was queried, and by which client?",
+        "description": "Needs a DNS query event with the queried name and the client address. A DNS log or decoded capture records qualify.",
+        "requirements": [dict(_src(["dns", "pcap"], ["dns_query"]), native=["dns"], label="A DNS query event"),
+                         dict(_attr("extra.domain", ["dns", "pcap"], ["dns_query"]), native=["dns"], label="Queried name extracted from the DNS query"),
+                         dict(_attr("source_ip", ["dns", "pcap"], ["dns_query"]), native=["dns"], label="Client address of the DNS query")],
+        "limitations": ["The client address seen by a DNS server or on the wire may be a forwarder or gateway, not the original client."]},
+    "Q-HTTP": {"id": "Q-HTTP", "category": "Source presence", "question": "Was an HTTP request recorded?",
+        "description": "Needs a decoded HTTP request event. A TCP connection alone does not qualify.",
+        "requirements": [dict(_src(["apache", "pcap"], ["http_request"]), native=["apache"], label="A decoded HTTP request event")],
+        "limitations": ["A request record does not show that the server answered it."]},
+    "Q-SERVICE": {"id": "Q-SERVICE", "category": "Network activity", "question": "What service was accessed?",
+        "description": "Needs a requested URL, a named authentication service, or a destination port. Ports are weaker evidence.",
+        "requirements": [{"kind": "any_of", "options": [
+            dict(_attr("extra.url", ["apache", "pcap"], ["http_request"]), credit=1.0, native=["apache"]),
+            dict(_attr("extra.process", ["auth"]), credit=1.0),
+            dict(_attr("extra.dest_port", ["pcap"], ["flow", "http_request"]), credit=0.5),
+            dict(_attr("extra.dest_port", ["suricata"]), credit=0.5),
+            dict(_attr("extra.dst_port", ["firewall"]), credit=0.5)]}],
+        "limitations": ["A port number suggests a service by convention only."]},
+    "Q-FILE": {"id": "Q-FILE", "category": "Content", "question": "Which exact file was downloaded?",
+        "description": "Four separate things must be shown: the request, the server response, completion of the transfer, and the identity of the file.",
+        "requirements": [
+            dict(_src(["apache", "pcap"], ["http_request"]), native=["apache"], label="Request observed"),
+            dict(_attr("extra.url", ["apache", "pcap"], ["http_request"]), native=["apache"], label="Requested path recorded"),
+            dict(_attr("extra.status", ["apache"], ["http_request"]), label="Server response observed (status code)"),
+            dict(_attr("extra.bytes", ["apache"], ["http_request"]), label="Transfer completion established (bytes sent)"),
+            dict(_src(["ftp", "smb", "file_transfer"]), label="Exact file identity established (file-transfer record or content capture)")],
+        "limitations": ["A recorded GET does not prove the file was delivered. A packet capture contains the HTTP responses, but NetCause's "
+                        "parser does not decode them, so response and transfer details are present in the raw capture and not extracted."]},
+}
+CORE_QUESTIONS[:] = [_OVERRIDES.get(q["id"], q) for q in CORE_QUESTIONS]
+
+_orig_check_spec = _check_spec
+
+
+def _check_spec(spec, where, errors, nested=False):          # keeps an optional "native" list on each requirement
+    out = _orig_check_spec(spec, where, errors, nested)
+    if out is not None and isinstance(spec, dict) and spec.get("native"):
+        n = _names(spec, "native", errors, where)
+        if n:
+            out["native"] = n
+    return out

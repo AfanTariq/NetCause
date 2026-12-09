@@ -108,3 +108,33 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
     a["gaps"], a["coverage"], a["categories"] = gaps, cov, mc.CATEGORIES
     a["counts"] = {c: sum(1 for g in gaps if g["category"] == c) for c in mc.CATEGORIES}
     return a
+EQUIV = {"dns": ("dns_query", "DNS query information"), "apache": ("http_request", "HTTP request information")}
+_orig_findings_analyze = analyze
+
+
+def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
+            limitations=None, catalog=None, collection_periods=None):
+    a = _orig_findings_analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog, collection_periods)
+    sql, base = "SELECT COUNT(*) FROM events WHERE investigation_id = ? AND source_type = 'pcap' AND event_type = ?", None
+    for g in a["gaps"]:
+        if g["kind"] != "source" or g["category"] != "source_not_supplied" or g["source"] not in EQUIV:
+            continue
+        etype, what = EQUIV[g["source"]]
+        q, p = sql, [inv, etype]
+        if start:
+            q, p = q + " AND timestamp >= ?", p + [start]
+        if end:
+            q, p = q + " AND timestamp <= ?", p + [end]
+        n = conn.execute(q, p).fetchone()[0]
+        if not n:
+            continue
+        g["title"] = f"Separate {g['source']} log not supplied; {what} is available through the packet capture"
+        g["verified"] += f" {what} is available: {n} {etype} events decoded from the imported packet capture."
+        g["assumed"] = "None."
+        g["unknown"] = (f"What an independent {g['source']} log would add (server-side view, replies, a longer period) is not known. "
+                        "The capture-derived records are decoded from the capture and are not an independent source.")
+        g["resolvers"] = [{"source": g["source"], "imported": False, "note": "optional: an independent log would corroborate the capture-derived records"}]
+        g["required"] = False
+        g["available_via"] = "pcap"
+        g["certainty"] = "verified (counted from stored events)"
+    return a

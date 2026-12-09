@@ -104,8 +104,16 @@ def build(events, tol=5.0, file_reliable=None, shifts=None, max_events=400, with
             notes.append(f"File {f}: line order was not used as ordering evidence, because the integrity analysis "
                          "found frequent timestamp regressions in it.")
             continue
-        for a, b in zip(lst, lst[1:]):
-            add(a, b, "file_order", "established")
+        groups = []
+        for x in lst:
+            if groups and groups[-1][0]["line"] == x["line"]:
+                groups[-1].append(x)
+            else:
+                groups.append([x])
+        for g1, g2 in zip(groups, groups[1:]):
+            for a in g1:
+                for b in g2:
+                    add(a, b, "file_order", "established")
         known_lst = [x for x in lst if x["known"]]
         for a, b in zip(known_lst, known_lst[1:]):
             if b["t"] < a["t"] - tol:

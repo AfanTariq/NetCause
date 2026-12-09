@@ -593,7 +593,7 @@ def po_events(conn, inv, start=None, end=None, limit=300, ids=None):
             sql += " AND timestamp <= ?"
             params.append(end)
         rows = conn.execute(sql + " ORDER BY (timestamp IS NULL), timestamp, id LIMIT ?", params + [limit]).fetchall()
-    return [{"id": r["id"], "source_type": r["source_type"], "host": r["host"], "file": r["f"], "line": r["ln"],
+    return [{"id": r["id"], "source_type": r["source_type"], "host": r["host"], "file": r["f"], "line": (r["ln"] // 10 if r["source_type"] == "pcap" else r["ln"]),
              "ts": epoch(r["timestamp"]) if r["timestamp"] else None, "tz_assumed": r["tz_assumed"], "untrusted": False,
              "label": ((r["timestamp"] or "no timestamp")[:19].replace("T", " ") + " " + (r["description"] or ""))[:80]}
             for r in rows]

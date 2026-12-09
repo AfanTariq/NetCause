@@ -54,7 +54,10 @@ class PcapParser(BaseParser):
         return None                                   # binary format: handled in parse_file
 
     def _event(self, ts, etype, desc, src, dst, packet, slot, raw, extra, source_file):
-        extra = dict(extra, packet=packet)
+        extra = dict(extra, packet=packet, ts_epoch=repr(float(ts)))
+        if "src_port" not in extra:
+            p, sp, dp = self._ep
+            extra.update(proto=p, src_port=sp, dst_port=dp)
         return NormalizedEvent(
             timestamp=datetime.fromtimestamp(ts, timezone.utc), source_type=self.source_type, event_type=etype,
             description=desc[:200], raw_evidence=raw, source_file=source_file, source_line=packet * 10 + slot,
@@ -96,6 +99,7 @@ class PcapParser(BaseParser):
                         self.stats["unrecognized"] += 1
                         continue
                     length = len(buf)
+                    self._ep = (proto, sport, dport)
                     head = f"pcap packet #{packet} {_iso(ts)} {proto} {src}:{sport} > {dst}:{dport} len={length}"
 
                     key = (proto,) + tuple(sorted(((src, sport), (dst, dport))))

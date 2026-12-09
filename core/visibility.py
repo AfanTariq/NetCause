@@ -247,3 +247,37 @@ def visibility_report(conn, inv, start=None, end=None, selected="all"):
             "profiles": profiles, "capabilities": caps.get(selected, []), "cap_summary": summarize_capabilities(caps.get(selected, [])),
             "attr_counts": attribute_counts(profiles[selected]), "cap_grid": grid, "grid_reps": list(caps), "notes": notes,
             "threshold": THRESHOLD}
+NOT_EXTRACTED = {  # present in the raw evidence, not stored by NetCause's parser (declared assumption, see docs)
+    "pcap": {"file_transfer": "HTTP responses and TCP payloads are in the capture, but NetCause does not reassemble streams or decode responses"},
+    "suricata": {"session_id": "EVE records carry a flow_id, but the parser does not store it"},
+}
+_orig_build_profile = build_profile
+_orig_evaluate_capability = evaluate_capability
+
+
+def build_profile(groups, sources=None, event_types=None):
+    prof = _orig_build_profile(groups, sources, event_types)
+    for aid, v in prof["attributes"].items():
+        if v["status"] in ("absent", "not_applicable"):
+            for s in prof["sources"]:
+                note = NOT_EXTRACTED.get(s, {}).get(aid)
+                if note:
+                    v["status"], v["note"] = "present_not_extracted", note
+                    break
+    return prof
+
+
+def evaluate_capability(cap, prof):
+    r = _orig_evaluate_capability(cap, prof)
+    extra = [d for d in r["required"] if d["status"] == "present_not_extracted"]
+    if extra:
+        r["missing"] = r["missing"] + extra
+        r["explanation"] += " " + " ".join(f"{d['label']}: present in the raw evidence but not extracted ({prof['attributes'][d['id']].get('note', '')})." for d in extra)
+    return r
+
+
+def attribute_counts(prof):
+    out = {k: 0 for k in ("observed", "partial", "absent", "not_applicable", "present_not_extracted", "unavailable")}
+    for v in prof["attributes"].values():
+        out[v["status"]] += 1
+    return out

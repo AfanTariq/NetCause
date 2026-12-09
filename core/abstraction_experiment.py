@@ -29,8 +29,7 @@ DEFINITIONS = {
     "aggregated": "Flow records grouped by source address, destination address, destination port and protocol within a time bucket. "
                   "Keeps counts, drops source ports, flags, durations, host names and exact times.",
 }
-RANK = {"observed": 3, "partial": 2, "absent": 1, "not_applicable": 1, "unavailable": 0}
-
+RANK = {"observed": 3, "partial": 2, "absent": 1, "not_applicable": 1, "present_not_extracted": 1, "unavailable": 0}
 
 def ensure_tables(conn):
     conn.executescript(TABLES_SQL)

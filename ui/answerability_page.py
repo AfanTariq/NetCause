@@ -33,6 +33,7 @@ TEMPLATE = """{% extends "base.html" %}
 <div class="stat"><div class="k">Partially supported</div><div class="v">{{ sm['Partially supported'] }}</div></div>
 <div class="stat"><div class="k">Unsupported</div><div class="v">{{ sm['Unsupported'] }}</div></div>
 <div class="stat"><div class="k">Answerability index</div><div class="v">{{ res.index }}</div><div class="s">0 to 100, not a probability</div></div>
+<div class="stat"><div class="k">Relevant answerability index</div><div class="v">{{ res.index_relevant }}</div><div class="s">0 to 100, not a probability</div></div>
 <div class="stat"><div class="k">Requirement coverage</div><div class="v">{{ res.coverage.percent }}%</div><div class="s">{{ res.coverage.met }} of {{ res.coverage.total }} fully met</div></div>
 </div>
 {% if sm.total %}<div class="sbar" title="Supported / partial / unsupported">

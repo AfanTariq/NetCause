@@ -10,7 +10,7 @@ from database import db
 
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}
-{% set st = {'observed': ['ok', 'Observed'], 'partial': ['part', 'Partial'], 'absent': ['no', 'Absent'], 'not_applicable': ['known', 'Not applicable'], 'unavailable': ['unx', 'Unavailable']} %}
+{% set st = {'present_not_extracted': ['part', 'In raw evidence, not extracted'],'observed': ['ok', 'Observed'], 'partial': ['part', 'Partial'], 'absent': ['no', 'Absent'], 'not_applicable': ['known', 'Not applicable'], 'unavailable': ['unx', 'Unavailable']} %}
 {% set cs = {'Supported': 'ok', 'Partially supported': 'part', 'Unsupported': 'no', 'Unavailable': 'unx'} %}
 {% set prof = rpt.profiles[rpt.selected] %}
 <h1>Evidence abstraction and forensic visibility</h1>

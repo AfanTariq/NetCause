@@ -478,3 +478,60 @@ def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=
         "method": METHOD,
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
     }
+# ---- provenance, relevance and a relevant-only index ----
+_orig_evaluate_requirement = evaluate_requirement
+_orig_evaluate_question = evaluate_question
+_orig_evaluate_investigation = evaluate_investigation
+
+
+def evaluate_requirement(ctx, spec):
+    r = _orig_evaluate_requirement(ctx, spec)
+    if spec["kind"] == "any_of" and r.get("options"):
+        r["required"] = "Any one of: " + " | ".join(o["required"] for o in r["options"])
+    native = spec.get("native")
+    if native and r["samples"]:
+        got = {s["source"] for s in r["samples"]}
+        if got and not got & set(native):
+            r["notes"] = r["notes"] + [f"Satisfied by records derived from {', '.join(sorted(got))}, not by a separate "
+                                       f"{'/'.join(native)} log. They are decoded from that evidence and are not an independent source."]
+    return r
+
+
+def _sources_in(reqs):
+    out = set()
+    for s in reqs:
+        out |= set(s.get("sources") or [])
+        out |= _sources_in(s.get("options") or [])
+    return out
+
+
+def evaluate_question(ctx, q):
+    out = _orig_evaluate_question(ctx, q)
+    need, present = _sources_in(q["requirements"]), set(ctx.source_stats(None, None))
+    out["needed_sources"] = sorted(need)
+    out["relevance"] = "Relevant to the supplied evidence" if (not need or need & present) else "Needs sources not supplied"
+    out["answered_from"] = sorted({s["source"] for s in out["supporting_events"]})
+    return out
+
+
+def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None):
+    res = _orig_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog)
+    qs = res["questions"]
+    rel = [q for q in qs if q["relevance"].startswith("Relevant")]
+    w = sum(q["weight"] for q in rel)
+    reqs = [r for q in rel for r in q["requirements"]]
+    met = sum(1 for r in reqs if r["state"] == "met")
+    res["index_relevant"] = round(100 * sum(q["weight"] * q["score"] for q in rel) / w, 1) if w else 0.0
+    res["relevant"] = {"questions": len(rel), "not_supplied": len(qs) - len(rel),
+                       "supported": sum(1 for q in rel if q["status"] == SUPPORTED),
+                       "partial": sum(1 for q in rel if q["status"] == PARTIAL),
+                       "unsupported": sum(1 for q in rel if q["status"] == UNSUPPORTED)}
+    res["coverage_relevant"] = {"met": met, "total": len(reqs), "percent": round(100 * met / len(reqs), 1) if reqs else 0.0}
+    res["method"] = res["method"] + [
+        "Denominators: the index and coverage above use every catalog question, including questions that need sources this investigation "
+        "does not contain. They therefore understate what the supplied evidence can answer.",
+        "The relevant-only index and coverage use only questions that name at least one supplied source (or none). A question that needs "
+        "a source that was not supplied stays in the catalog and is labelled 'Needs sources not supplied'.",
+        "A requirement can be satisfied by a derived representation (for example DNS queries decoded from a packet capture). The result "
+        "then says which representation answered it. It is never presented as a separate DNS or web server log."]
+    return res

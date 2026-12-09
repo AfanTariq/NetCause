@@ -12,7 +12,7 @@ from core.missing_context import CATEGORIES, _resolve_path
 from core.ordering import classify_sequence
 from core.shared import answerability, timestamp_stats
 from core.timeparse import original_timestamp_text
-
+from core.correlation import basis_label
 LIMITATIONS = [
     "Relationships are correlations from shared identifiers and timing. None proves causality, a shared session or intent.",
     "Scores are design weights used to rank relationships. They are not probabilities.",
@@ -58,7 +58,35 @@ def _inventory(conn, inv, verify, max_mb=300):
                 mism.append((f, now))
     return rows, mism
 
+def ts_semantics(r):
+    if r["source_type"] == "pcap":
+        try:
+            ep = json.loads(r["extra_json"] or "{}").get("ts_epoch")
+        except ValueError:
+            ep = None
+        return {"original": f"{ep} (epoch seconds)" if ep else "not kept by the earlier import; re-import the capture",
+                "representation": "epoch seconds since 1970-01-01 UTC", "timezone": "none stated; UTC by definition of an epoch value",
+                "assumption": "no assumption needed"}
+    text, kind = original_timestamp_text(r["source_type"], r["raw_evidence"])
+    rep = f"text ({kind})" if kind else "text"
+    if r["tz_assumed"]:
+        return {"original": text or "not found in the record", "representation": rep, "timezone": "none stated", "assumption": "UTC assumed"}
+    return {"original": text or "not found in the record", "representation": rep, "timezone": "offset stated in the text", "assumption": "none"}
 
+
+def recommendations(r):
+    seen, out = set(), []
+    for q in r["sufficiency"]:
+        if q["status"] != "Supported":
+            for a in q["missing_requirements"]:
+                if a not in seen:
+                    seen.add(a)
+                    out.append(a)
+    return out[:12] or ["None identified."]
+
+
+def _base(p):
+    return re.split(r"[\\/]", p or "")[-1]
 def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_timeline=40, max_rels=25,
                  verify_hashes=False, gap_minutes=30):
     cov = source_coverage(conn, inv_id, start, end, gap_minutes)
@@ -68,7 +96,7 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
     stamps = timestamp_stats(conn, inv_id, start, end, label=f"{inv_name}, {scope}")
     row = conn.execute("SELECT * FROM correlation_runs WHERE id = ?", (run_id,)).fetchone() if run_id else None
     run = dict(row) if row else None
-    cats, rels, hubs, temporal_ids = {}, [], [], []
+    cats, rels, hubs, temporal_ids, basis_counts = {}, [], [], [], {}
     if run:
         cats = {r["category"]: r["n"] for r in conn.execute("SELECT category, COUNT(*) AS n FROM relationships WHERE run_id = ? GROUP BY category", (run_id,))}
         for r in conn.execute(
@@ -80,12 +108,19 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
                 "r.score DESC, r.id LIMIT ?", (run_id, max_rels)):
             d = dict(r)
             d["matched"] = json.loads(d.pop("matched_json"))
+            d["basis"] = basis_label(d["matched"], d["a_src"], d["b_src"])
             rels.append(d)
         hubs = [dict(r) for r in conn.execute(
+            
             "SELECT r.event_b_id AS id, COUNT(*) AS n, e.description AS description, e.source_type AS source FROM relationships r "
             "JOIN events e ON e.id = r.event_b_id WHERE r.run_id = ? GROUP BY r.event_b_id HAVING n > 5 ORDER BY n DESC LIMIT 5", (run_id,))]
         temporal_ids = [i for r in conn.execute("SELECT event_a_id, event_b_id FROM relationships WHERE run_id = ? "
                                                 "AND category = 'temporal_association' LIMIT 10", (run_id,)) for i in (r[0], r[1])]
+        for r in conn.execute("SELECT r.matched_json AS m, ea.source_type AS a, eb.source_type AS b, COUNT(*) AS n FROM relationships r "
+                              "JOIN events ea ON ea.id = r.event_a_id JOIN events eb ON eb.id = r.event_b_id WHERE r.run_id = ? "
+                              "GROUP BY r.matched_json, ea.source_type, eb.source_type", (run_id,)):
+            k = basis_label(json.loads(r["m"]), r["a"], r["b"])
+            basis_counts[k] = basis_counts.get(k, 0) + r["n"]
 
     ids = sorted({i for r in rels for i in (r["event_a_id"], r["event_b_id"])} | set(temporal_ids))
     ev_rows = []
@@ -93,9 +128,9 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
         chunk = ids[i:i + 400]
         ev_rows += [dict(r) for r in conn.execute(
             "SELECT e.id, e.timestamp, e.tz_assumed, e.source_type, e.host, e.username, e.source_ip, e.description, e.raw_evidence, "
-            "e.source_line, f.filename, f.sha256 FROM events e JOIN evidence_files f ON f.id = e.evidence_file_id "
+            "e.source_line, e.extra_json, f.filename, f.sha256 FROM events e JOIN evidence_files f ON f.id = e.evidence_file_id "
             "WHERE e.id IN (%s)" % ",".join("?" * len(chunk)), chunk)]
-    ev_rows.sort(key=lambda r: (r["timestamp"], r["id"]))
+    ev_rows.sort(key=lambda r: (r["timestamp"], r["filename"], r["source_line"], r["id"]))
     ev_rows = ev_rows[:max_timeline]
     iruns = ti.list_runs(conn, inv_id)
     irun = ti.get_run(conn, iruns[0]["id"]) if iruns else None
@@ -104,12 +139,11 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
     cls_of = {p["b"]: p for p in order["pairs"]}
     timeline = []
     for r in ev_rows:
-        text, _ = original_timestamp_text(r["source_type"], r["raw_evidence"])
+        sem = ts_semantics(r)
         o = cls_of.get(r["id"])
         timeline.append({"event_id": r["id"], "timestamp_utc": r["timestamp"], "source": r["source_type"], "description": r["description"],
                          "evidence_file": r["filename"], "line": r["source_line"], "file_sha256": r["sha256"],
-                         "identity": r["username"], "source_ip": r["source_ip"], "original_timestamp": text or "not found in the record",
-                         "timezone": "not in the log; UTC assumed" if r["tz_assumed"] else "stated in the log",
+                         "identity": r["username"], "source_ip": r["source_ip"], "original_timestamp": sem["original"], "representation": sem["representation"], "timezone": sem["timezone"], "assumption": sem["assumption"],
                          "ordering": o["label"] if o else "First event shown", "ordering_reason": o["reason"] if o else ""})
     timeline_stamps = timestamp_stats(conn, inv_id, event_ids=[r["id"] for r in ev_rows],
                                       label=f"the {len(ev_rows)} events listed in the timeline section")
@@ -117,7 +151,7 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
     res = answerability(conn, inv_id, run_id, start, end)
     qa = []
     for q in res["questions"]:
-        qa.append({"id": q["id"], "question": q["question"], "status": q["status"], "evidence": q["evidence"], "missing": q["missing"],
+        qa.append({"id": q["id"], "relevance": q["relevance"], "answered_from": q["answered_from"], "question": q["question"], "status": q["status"], "evidence": q["evidence"], "missing": q["missing"],
                    "explanation": q["explanation"], "limitations": q["limitations"],
                    "supporting": [{"id": s["id"], "file": s["filename"], "line": s["line"], "source": s["source"]} for s in q["supporting_events"]],
                    "missing_requirements": [r["required"] for r in q["requirements"] if r["state"] != "met" and r["mandatory"]],
@@ -132,7 +166,7 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
              "title": g["title"], "window": (g["segment"] or {}).get("text") or "not tied to a period", "missing": g["missing"],
              "verified": g["verified"], "assumed": g["assumed"], "unknown": g["unknown"], "certainty": g.get("certainty", ""),
              "questions": [f"{q['id']} ({q['status']})" for q in g["questions"]],
-             "additional": [f"{r['source']} ({'already imported' if r['imported'] else 'not imported'})" for r in g["resolvers"]]} for g in ma["gaps"]]
+             "additional": sorted({x["source"] + ": " + x["note"] for x in g["resolvers"] if not x["imported"]})} for g in ma["gaps"]]
     non_internal = [m for m in miss if m["category_key"] != "internal_gap"]
     lines = [f"[{m['category']}] {m['title']}. Verified: {m['verified']} Unknown: {m['unknown']}" for m in non_internal]
     n_int = sum(1 for m in miss if m["category_key"] == "internal_gap")
@@ -148,7 +182,7 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
         if r["available"]:
             at = vr["profiles"][r["id"]]["attributes"]
             label = {a["id"]: a["label"] for a in vr["attributes"]}
-            for st in ("observed", "partial", "absent", "not_applicable"):
+            for st in ("observed", "partial", "absent", "not_applicable", "present_not_extracted"):
                 e[st] = [label[k] for k, v in at.items() if v["status"] == st]
             cells = [g["cells"].get(r["id"]) for g in grid]
             e["capabilities"] = {k: cells.count(k) for k in ("Supported", "Partially supported", "Unsupported")}
@@ -162,7 +196,7 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
                + ", ".join(f"{CATEGORIES.get(k, {}).get('label', k) if k in CATEGORIES else k} {n}" for k, n in cats.items()) + ")."
                ) if run else "No correlation run was selected, so no relationships are reported.",
               f"Forensic questions: {sm['Supported']} supported, {sm['Partially supported']} partially supported, {sm['Unsupported']} unsupported.",
-              f"{stamps['without_timezone']} of {stamps['total']} events come from logs without a timezone ({stamps['scope']}).",
+              f"Timestamps ({stamps['scope']}): {stamps['explicit_offset']} state an offset, {stamps['inherent_utc']} are epoch values (UTC by definition), {stamps['without_timezone']} have no timezone and were stored as UTC by assumption.",
               f"Missing-evidence findings: {len(non_internal)} (plus {n_int} internal coverage gaps). None is evidence of deletion or tampering."]
     outcome = ("No events are in scope." if not total else
                "The evidence supports a description of what the logs recorded and when. " +
@@ -176,9 +210,9 @@ def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_
         "correlation_run": run, "relationships_by_category": cats, "top_relationships": rels, "hub_events": hubs,
         "timeline": timeline, "ordering": order,
         "sufficiency": qa, "sufficiency_summary": {k: sm[k] for k in ("Supported", "Partially supported", "Unsupported")},
-        "answerability": {"index": res["index"], "coverage": res["coverage"], "questions": qa},
+        "answerability": {"index": res["index"], "index_relevant": res["index_relevant"], "relevant": res["relevant"], "coverage_relevant": res["coverage_relevant"], "coverage": res["coverage"], "questions": qa},
         "missing": miss, "missing_counts": ma["counts"], "missing_lines": lines, "missing_evidence": lines,
-        "visibility": vis, "summary_points": points, "outcome": outcome, "limitations": LIMITATIONS,
+        "visibility": vis, "summary_points": points, "outcome": outcome, "limitations": [l for l in LIMITATIONS if stamps["without_timezone"] or not l.startswith("Logs without a timezone")], "basis_counts": basis_counts,
         "integrity_checked": bool(verify_hashes), "include": ["inventory", "relationships", "timeline", "answerability", "missing"],
     }
 
@@ -269,9 +303,11 @@ def build_story(report):
     if "relationships" in inc and cats:
         T([["Category", "Count", "What it supports", "What it does not establish"]] +
           [[CATEGORIES.get(k, {}).get("label", k) if k in CATEGORIES else k, str(n), CAT_MEANING.get(k, ("", ""))[0], CAT_MEANING.get(k, ("", ""))[1]] for k, n in cats.items()], [3.6, 1.4, 6.5, 6.5])
-        T([["Events", "Category", "Score", "Gap", "Matched", "Reason"]] +
-          [[f"#{x['event_a_id']} ({x['a_src']}) to #{x['event_b_id']} ({x['b_src']})", x["category"], str(x["score"]), f"{x['time_diff_seconds']:.0f} s",
-            ", ".join(f"{k} = {v}" for k, v in x["matched"].items()) or "none (timing only)", x["reason"][:260]] for x in r["top_relationships"]], [3.6, 2.2, 1.0, 1.1, 3.0, 7.1])
+        if r["basis_counts"]:
+            T([["Basis of relationship", "Count"]] + [[k, str(n)] for k, n in sorted(r["basis_counts"].items(), key=lambda kv: -kv[1])], [9, 3])
+        T([["Events", "Basis", "Category", "Score", "Gap", "Matched"]] +
+          [[f"#{x['event_a_id']} to #{x['event_b_id']} ({x['a_src']}, {x['b_src']})", x["basis"], x["category"], str(x["score"]), f"{x['time_diff_seconds']:.0f} s",
+            ", ".join(f"{k} = {v}" for k, v in x["matched"].items()) or "none (timing only)"] for x in r["top_relationships"]], [3.8, 3.6, 2.2, 1.0, 1.2, 6.2])
         for h in r["hub_events"]:
             B(f"Event #{h['id']} ({h['source']}) is the target of {h['n']} relationships. Links into one event from a common identifier are weak evidence.")
         B("Correlation settings: single-field links into one event are limited to the nearest three per source, and identifiers shared by many events are scored lower. Both settings are design choices.")
@@ -281,7 +317,7 @@ def build_story(report):
     H1("6. Timeline Reconstruction")
     if "timeline" in inc and r["timeline"]:
         T([["Event", "Source", "Identity recorded", "Original timestamp", "Normalized (UTC)", "Timezone", "Ordering vs previous"]] +
-          [[f"#{e['event_id']}", e["source"], e["identity"] or "not recorded", e["original_timestamp"], e["timestamp_utc"][:19].replace("T", " "), e["timezone"], e["ordering"]]
+          [[f"#{e['event_id']}", e["source"], e["identity"] or "not recorded", f"{e['original_timestamp']} [{e['representation']}]", e["timestamp_utc"][:19].replace("T", " "), f"{e['timezone']}. {e['assumption']}", e["ordering"]]
            for e in r["timeline"]], [1.4, 1.5, 2.3, 3.6, 2.8, 3.2, 3.2])
         o = r["ordering"]["counts"]
         B("Ordering of consecutive listed events: " + ", ".join(f"{k} {v}" for k, v in o.items()) + ".")
@@ -293,17 +329,25 @@ def build_story(report):
     else:
         B("No timeline events to report.")
     ts = r["timestamps"]
-    T([["Timestamp statistic", "Count", "Scope"], ["Total events examined", str(ts["total"]), ts["scope"]], ["With timezone information", str(ts["with_timezone"]), ts["scope"]],
-       ["Without timezone information (UTC assumed)", str(ts["without_timezone"]), ts["scope"]], ["Successfully normalized", str(ts["normalized"]), ts["scope"]],
-       ["Invalid timestamps among stored events", str(ts["invalid_or_unparseable"]), "by construction; see note"], ["Lines not parsed at import", str(ts["lines_not_parsed"]), "all imported files"]], [7, 2.5, 8.5])
+    T([["Timestamp statistic", "Count", "Scope"], ["Total events examined", str(ts["total"]), ts["scope"]],
+       ["Offset stated in the log text", str(ts["explicit_offset"]), ts["scope"]],
+       ["Epoch values (UTC by definition, no assumption)", str(ts["inherent_utc"]), ts["scope"]],
+       ["No timezone; UTC assumed", str(ts["without_timezone"]), ts["scope"]],
+       ["Successfully normalized", str(ts["normalized"]), ts["scope"]],
+       ["Invalid timestamps among stored events", str(ts["invalid_or_unparseable"]), "by construction; see note"],
+       ["Lines not parsed at import", str(ts["lines_not_parsed"]), "all imported files"]], [7, 2.5, 8.5])
     B(ts["note"])
 
     H1("7. Forensic Question Answerability")
-    B(f"Answerability index {r['answerability']['index']} of 100 and requirement coverage {r['answerability']['coverage']['percent']}% measure completeness of the evidence against the question catalog. They are not probabilities of correctness.")
+    a_ = r["answerability"]
+    B(f"Index over all {len(r['sufficiency'])} catalog questions: {a_['index']} of 100 (requirement coverage {a_['coverage']['percent']}%). This counts questions that need sources not supplied "
+      f"({a_['relevant']['not_supplied']} of them). Relevant to the supplied evidence: {a_['relevant']['questions']} questions, index {a_['index_relevant']}, coverage {a_['coverage_relevant']['percent']}% "
+      f"({a_['coverage_relevant']['met']} of {a_['coverage_relevant']['total']} requirements). Both are completeness measures, not probabilities.")
     if "answerability" in inc:
-        T([["Forensic question", "Verdict", "Supporting events (id, file:line)", "Missing requirements", "Explanation"]] +
-          [[q["question"], tag(q["status"]), "; ".join(f"#{s['id']} {s['file']}:{s['line']}" for s in q["supporting"][:4]) or "none",
-            "; ".join(q["missing_requirements"]) or "none", q["explanation"][:230]] for q in r["sufficiency"]], [3.4, 1.7, 4.3, 4.0, 4.6])
+        T([["Forensic question", "Verdict", "Answered from", "Supporting events", "Missing requirements", "Explanation"]] +
+          [[q["question"] + " [" + q["relevance"] + "]", tag(q["status"]), ", ".join(q["answered_from"]) or "none",
+            "; ".join(f"#{s['id']} {_base(s['file'])}:{s['line']}" for s in q["supporting"][:3]) or "none",
+            "; ".join(q["missing_requirements"]) or "none", q["explanation"][:160]] for q in r["sufficiency"]], [3.4, 2.3, 1.6, 3.8, 3.8, 3.1])
 
     H1("8. Missing Evidence Analysis")
     T([["Category", "Findings"]] + [[CATEGORIES[k]["label"], str(n)] for k, n in r["missing_counts"].items()], [10, 3])
@@ -319,10 +363,10 @@ def build_story(report):
             continue
         if not v["available"]:
             B(f"{v['label']}: unavailable. {v['reason']}")
-    T([["Representation", "Events", "Observed", "Partial", "Absent or not applicable", "Capabilities S / P / U"]] +
-      [[v["label"], str(v["events"]), ", ".join(v["observed"]) or "none", ", ".join(v["partial"]) or "none", ", ".join(v["absent"] + v["not_applicable"]) or "none",
-        f"{v['capabilities']['Supported']} / {v['capabilities']['Partially supported']} / {v['capabilities']['Unsupported']}"] for v in r["visibility"] if v["available"]], [3.3, 1.3, 4.2, 2.2, 4.6, 2.4])
-    B("Attributes listed as absent or not applicable cannot be recovered from that representation. Only attributes the NetCause parsers store are visible, so raw payloads are out of reach. Packet-capture representations appear only if a capture was imported.")
+    T([["Representation", "Events", "Observed", "Partial", "Absent or not applicable", "In raw evidence, not extracted", "Capabilities S / P / U"]] +
+      [[v["label"], str(v["events"]), ", ".join(v["observed"]) or "none", ", ".join(v["partial"]) or "none", ", ".join(v["absent"] + v["not_applicable"]) or "none", ", ".join(v["present_not_extracted"]) or "none",
+        f"{v['capabilities']['Supported']} / {v['capabilities']['Partially supported']} / {v['capabilities']['Unsupported']}"] for v in r["visibility"] if v["available"]], [3.0, 1.1, 3.6, 1.8, 3.2, 3.4, 2.0])
+    B("Absent or not applicable: the stored events carry no value. In raw evidence, not extracted: the capture or log contains it, but NetCause's parser does not store it, so it could be recovered by extending the parser. Flow records are derived by NetCause from the capture and are not an independent source.")
 
     H1("10. Conclusion and Limitations")
     H2("What the evidence supports")
@@ -332,13 +376,13 @@ def build_story(report):
     H2("What cannot be concluded")
     BL(["That activity in different sources was performed by the same user, session or actor, unless a direct identifier links it.", "That one event caused another.", "Why any evidence is missing, or that anything happened in a gap."])
     H2("Recommended additional evidence")
-    BL(sorted({a for q in r["sufficiency"] for a in q["additional_evidence"]})[:10] or ["None identified."])
+    BL(recommendations(r))
 
     st.append(PageBreak())
     H1("Appendix A. Event References")
     T([["Event", "Source", "File", "Line", "Description"]] + [[f"#{e['event_id']}", e["source"], e["evidence_file"], str(e["line"]), e["description"][:90]] for e in r["timeline"]], [1.5, 1.6, 4, 1.3, 9.6])
     H1("Appendix B. Detailed Relationship Records")
-    T([["Event A", "Event B", "Category", "Score", "Reason"]] + [[f"#{x['event_a_id']} {x['a_file']}:{x['a_line']}", f"#{x['event_b_id']} {x['b_file']}:{x['b_line']}", x["category"], str(x["score"]), x["reason"]] for x in r["top_relationships"]], [3.6, 3.6, 2.0, 1.0, 7.8])
+    T([["Event A", "Event B", "Category", "Score", "Reason"]] + [[f"#{x['event_a_id']} {_base(x['a_file'])}:{x['a_line']}", f"#{x['event_b_id']} {_base(x['b_file'])}:{x['b_line']}", x["category"], str(x["score"]), x["reason"]] for x in r["top_relationships"]], [3.6, 3.6, 2.0, 1.0, 7.8])
     H1("Appendix C. All Missing-Evidence Findings")
     T([["ID", "Category", "Finding", "Verified", "Unknown"]] + [[m["id"], m["category"], m["title"], m["verified"], m["unknown"]] for m in r["missing"]], [1, 2.6, 4.2, 5.4, 4.8])
     H1("Appendix D. Technical Methodology")
