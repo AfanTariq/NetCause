@@ -9,9 +9,18 @@ SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
 def connect(db_path=DEFAULT_DB_PATH):
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    if str(db_path) != ":memory:":
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")       # readers do not block the writer
+        except sqlite3.DatabaseError:
+            pass
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA cache_size = -200000")          # about 200 MB page cache
+        conn.execute("PRAGMA mmap_size = 1073741824")
+        conn.execute("PRAGMA temp_store = MEMORY")
     return conn
 
 

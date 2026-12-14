@@ -7,7 +7,7 @@ from core import abstraction_experiment as ax
 from core import visibility as vz
 from core.timeutil import to_bound
 from database import db
-
+from core import perf
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}
 {% set st = {'present_not_extracted': ['part', 'In raw evidence, not extracted'],'observed': ['ok', 'Observed'], 'partial': ['part', 'Partial'], 'absent': ['no', 'Absent'], 'not_applicable': ['known', 'Not applicable'], 'unavailable': ['unx', 'Unavailable']} %}
@@ -123,11 +123,14 @@ def _bounds():
     return out["start"], out["end"], note
 
 
+def _report(start, end, rep):
+    return vz.visibility_report(g.conn, g.inv_id, start, end, rep)
+
 def page():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     start, end, note = _bounds()
-    rpt = vz.visibility_report(g.conn, g.inv_id, start, end, request.args.get("rep", "all"))
+    rpt = _report(start, end, request.args.get("rep", "all"))
     return render_template("visibility.html", rpt=rpt, experiments=ax.list_experiments(g.conn, g.inv_id),
                            scope_note=note, ATTR_TOTAL=len(vz.ATTRIBUTES))
 
@@ -136,12 +139,11 @@ def export():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     start, end, _ = _bounds()
-    rpt = vz.visibility_report(g.conn, g.inv_id, start, end, request.args.get("rep", "all"))
+    rpt = dict(_report(start, end, request.args.get("rep", "all")))
     rpt["investigation"] = g.inv_name
     rpt["experiments"] = ax.list_experiments(g.conn, g.inv_id)
     return Response(json.dumps(rpt, indent=2, default=str), mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=netcause_visibility.json"})
-
 
 def experiment():
     if g.inv_id is None:

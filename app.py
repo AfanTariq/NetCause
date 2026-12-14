@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import time
+from core import perf
 
 from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request,
                    send_file, url_for)
@@ -679,13 +680,11 @@ def filters_from_request():
 
 
 def source_names():
-    return [r["source_type"] for r in db.count_events_by_source(g.conn, g.inv_id)]
+    return [s["source"] for s in perf.summary(g.conn, g.inv_id)["sources"]]
 
 
 def event_type_names():
-    return [r["event_type"] for r in g.conn.execute(
-        "SELECT DISTINCT event_type FROM events WHERE investigation_id = ? ORDER BY event_type", (g.inv_id,))]
-
+    return perf.summary(g.conn, g.inv_id)["event_types"]
 
 def page_args():
     a = request.args.to_dict(flat=False)
@@ -702,7 +701,8 @@ def report_selection():
 def make_report(sel):
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
     start, end = bound(request.args.get("start")), bound(request.args.get("end"))
-    report = build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end, verify_hashes=bool(request.args.get("verify")))
+    import copy
+    report = copy.deepcopy(build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end, verify_hashes=bool(request.args.get("verify"))))
     report["include"] = list(sel)
     if "inventory" not in sel:
         report["evidence_files"] = []
@@ -723,23 +723,12 @@ def make_report(sel):
 def overview():
     if (r := need_inv()):
         return r
+    sm = perf.summary(g.conn, g.inv_id)
     files = db.list_evidence_files(g.conn, g.inv_id)
-    files_by_src = {}
-    for f in files:
-        files_by_src[f["source_type"]] = files_by_src.get(f["source_type"], 0) + 1
-    cov = [dict(source=r["source_type"], events=r["n"], first=r["a"], last=r["b"], tz=r["tz"] or 0,
-                files=files_by_src.get(r["source_type"], 0))
-           for r in g.conn.execute(
-               "SELECT source_type, COUNT(*) AS n, MIN(timestamp) AS a, MAX(timestamp) AS b, "
-               "SUM(tz_assumed) AS tz FROM events WHERE investigation_id = ? "
-               "GROUP BY source_type ORDER BY n DESC", (g.inv_id,))]
-    stats = {"n": sum(c["events"] for c in cov),
-             "first": min([c["first"] for c in cov], default=None),
-             "last": max([c["last"] for c in cov], default=None)}
+    cov = sm["sources"]
+    stats = {"n": sm["total"], "first": sm["first"], "last": sm["last"]}
 
-    buckets = [(r["h"], r["n"]) for r in g.conn.execute(
-        "SELECT substr(timestamp, 1, 13) AS h, COUNT(*) AS n FROM events WHERE investigation_id = ? "
-        "GROUP BY h ORDER BY h", (g.inv_id,))]
+    buckets = [(h, n) for h, n in sm["hours"]]
     unit = "hour"
     if len(buckets) > 300:
         daily = {}
@@ -764,7 +753,6 @@ def overview():
         rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
         items=res["questions"], summary=res["summary"],
         unrecognized=sum(f["lines_unrecognized"] for f in files))
-
 
 @app.route("/events")
 def events():
@@ -1008,5 +996,7 @@ register_visibility(app, TEMPLATES, DB_PATH)
 
 from ui.missing_page import register as register_missing  # noqa: E402
 register_missing(app, TEMPLATES, DB_PATH)
+perf.install(app, DB_PATH)
+
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)

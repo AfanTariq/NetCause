@@ -535,3 +535,47 @@ def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=
         "A requirement can be satisfied by a derived representation (for example DNS queries decoded from a packet capture). The result "
         "then says which representation answered it. It is never presented as a separate DNS or web server log."]
     return res
+# ---- speed: field statistics for several fields are gathered together, once per evaluation ----
+def _prime_field_stats(self, specs):
+    """Fill the cache for every (field, sources, event types) combination the catalog needs, grouped by source set,
+    so each group is a single pass over the events instead of one pass per requirement."""
+    groups = {}
+    for s in specs:
+        if s.get("kind") == "attribute" and s.get("field"):
+            groups.setdefault((_key(s.get("sources")), _key(s.get("event_types"))), []).append(s["field"])
+        for o in s.get("options") or []:
+            if o.get("kind") == "attribute" and o.get("field"):
+                groups.setdefault((_key(o.get("sources")), _key(o.get("event_types"))), []).append(o["field"])
+    for (src, et), fields in groups.items():
+        fields = sorted(set(fields))
+        sql, params = self._filter(list(src) or None, list(et) or None)
+        sel = ", ".join(f"COALESCE(SUM(({field_expr(f)}) IS NOT NULL), 0) AS f{i}" for i, f in enumerate(fields))
+        rows = self.conn.execute(f"SELECT e.source_type AS s, COUNT(*) AS n, {sel} FROM events e WHERE e.investigation_id = ?" + sql
+                                 + " GROUP BY e.source_type", [self.inv] + params).fetchall()
+        for i, f in enumerate(fields):
+            self._cache[("field", f, src, et)] = {r["s"]: {"n": r["n"], "p": r[f"f{i}"]} for r in rows}
+
+
+Ctx.prime = _prime_field_stats
+_prev_evaluate_investigation = evaluate_investigation
+
+
+def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None):
+    """Same result as before. Field statistics are primed in grouped passes first, but only through the context cache."""
+    import core.answerability as me
+    orig_ctx = me.Ctx
+
+    class FastCtx(orig_ctx):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            try:
+                from core.question_catalog import load_catalog, normalize_catalog
+                qs = load_catalog()[0] if catalog is None else normalize_catalog(catalog, "supplied")[0]
+                self.prime([r for q in qs for r in q["requirements"]])
+            except Exception:
+                pass                       # priming is an optimisation only; the normal path still works
+    me.Ctx = FastCtx
+    try:
+        return _prev_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog)
+    finally:
+        me.Ctx = orig_ctx

@@ -138,3 +138,14 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         g["available_via"] = "pcap"
         g["certainty"] = "verified (counted from stored events)"
     return a
+_uncached_analyze = analyze
+
+
+def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
+            limitations=None, catalog=None, collection_periods=None):
+    """Cached for the default call (stored limitations file, default catalog, no hash re-check)."""
+    from core import perf
+    if verify_hashes or limitations is not None or catalog is not None or collection_periods is not None:
+        return _uncached_analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog, collection_periods)
+    return perf.cached(conn, inv, "missing", {"run": run_id, "start": start, "end": end, "gap": gap_minutes},
+                       lambda: _uncached_analyze(conn, inv, run_id, start, end, gap_minutes, False, max_hash_mb, None, None, None))

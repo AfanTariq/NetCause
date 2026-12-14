@@ -87,7 +87,7 @@ def recommendations(r):
 
 def _base(p):
     return re.split(r"[\\/]", p or "")[-1]
-def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_timeline=40, max_rels=25,
+def _build_report_uncached(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_timeline=40, max_rels=25,
                  verify_hashes=False, gap_minutes=30):
     cov = source_coverage(conn, inv_id, start, end, gap_minutes)
     by_source = {c["source"]: c["events"] for c in cov["sources"] if c["events"]}
@@ -427,3 +427,14 @@ def write_pdf(report, path):
         canvas.restoreState()
     doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.8 * cm, bottomMargin=1.6 * cm)
     doc.build(build_story(report), onFirstPage=deco, onLaterPages=deco)
+
+
+def build_report(conn, inv_id, inv_name, run_id=None, start=None, end=None, max_timeline=40, max_rels=25,
+                 verify_hashes=False, gap_minutes=30):
+    """Cached unless hashes are re-verified (that reads the files, so it always runs)."""
+    from core import perf
+    if verify_hashes:
+        return _build_report_uncached(conn, inv_id, inv_name, run_id, start, end, max_timeline, max_rels, True, gap_minutes)
+    params = {"run": run_id, "s": start, "e": end, "t": max_timeline, "r": max_rels, "g": gap_minutes, "n": inv_name}
+    return perf.cached(conn, inv_id, "report", params,
+                       lambda: _build_report_uncached(conn, inv_id, inv_name, run_id, start, end, max_timeline, max_rels, False, gap_minutes))

@@ -190,3 +190,6 @@ data/
 *.db
 *.pcap
 docs/dataset_files.txt
+
+*.db-wal
+*.db-shm

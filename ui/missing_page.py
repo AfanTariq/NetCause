@@ -12,7 +12,8 @@ from database import db
 from core.findings import analyze
 from core.missing_context import to_markdown
 # core/missing_experiments.py: replace "from core.missing_context import analyze" with
-from core.findings import analyze
+#from core.findings import analyze
+from core import perf
 
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}
@@ -141,10 +142,14 @@ def _bounds():
 def _analysis():
     start, end = _bounds()
     run_id = request.args.get("run", type=int) if request.args.get("run") is not None else latest_run_id(g.conn, g.inv_id)
-    gap = request.args.get("gap", 30, type=int)
-    return analyze(g.conn, g.inv_id, run_id, start, end, gap, bool(request.args.get("verify"))), run_id
-
-
+    gap = min(max(request.args.get("gap", 30, type=int), 5), 10080)
+    # Hash re-verification reads every evidence file. It only runs for a scoped request, never for the whole investigation.
+    verify = bool(request.args.get("verify")) and bool(start or end)
+    if verify:
+        return analyze(g.conn, g.inv_id, run_id, start, end, gap, True), run_id
+    a = perf.cached(g.conn, g.inv_id, "missing", {"run": run_id, "start": start, "end": end, "gap": gap},
+                    lambda: analyze(g.conn, g.inv_id, run_id, start, end, gap, False))
+    return dict(a), run_id
 def page():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
