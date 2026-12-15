@@ -1,10 +1,8 @@
 """Sufficiency page, rebuilt on the Forensic Question Answerability Engine."""
 import json
-from tracemalloc import start
 
-from flask import Response, g, redirect, render_template, request, url_for
+from flask import Response, abort, g, redirect, render_template, request, url_for
 
-from core.answerability import evaluate_investigation
 from core.correlation import latest_run_id, list_runs
 from core.timeutil import to_bound
 from core.shared import answerability
@@ -24,7 +22,7 @@ TEMPLATE = """{% extends "base.html" %}
 <label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
 </div>
 <div class="filters"><button>Assess</button>
-<a class="btn ghost" href="{{ url_for('sufficiency_export', inv=inv, run=run_id, start=request.args.get('start'), end=request.args.get('end')) }}">Export JSON</a>
+<a class="btn ghost" href="{{ url_for('sufficiency_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end')) }}">Export JSON</a>
 <span class="muted">{{ res.scope.events_in_scope }} events in scope, evaluated in {{ res.elapsed_seconds }} s. A start and end make this faster on large investigations.</span></div></form>
 
 <div class="stats">
@@ -114,7 +112,11 @@ def _bounds():
 
 
 def _run_id():
-    return request.args.get("run", type=int) or (latest_run_id(g.conn, g.inv_id) if request.args.get("run") is None else None)
+    run_id = request.args.get("run", type=int) if "run" in request.args else latest_run_id(g.conn, g.inv_id)
+    if run_id is not None and not g.conn.execute(
+            "SELECT 1 FROM correlation_runs WHERE id=? AND investigation_id=?", (run_id, g.inv_id)).fetchone():
+        abort(404)
+    return run_id
 
 
 def page():
@@ -122,8 +124,7 @@ def page():
         return redirect(url_for("import_page"))
     run_id = _run_id()
     start, end, note = _bounds()
-    res = answerability(g.conn, g.inv_id, run_id, start, end)          # in page()
-    res = dict(answerability(g.conn, g.inv_id, _run_id(), start, end))  # in export(), before adding 'investigation'
+    res = answerability(g.conn, g.inv_id, run_id, start, end)
     return render_template("sufficiency.html", res=res, run_id=run_id, runs=list_runs(g.conn, g.inv_id),
                            cats=sorted({q["category"] for q in res["questions"]}), scope_note=note)
 
@@ -132,8 +133,7 @@ def export():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     start, end, _ = _bounds()
-    res = answerability(g.conn, g.inv_id, run_id, start, end)          # in page()
-    res = dict(answerability(g.conn, g.inv_id, _run_id(), start, end))  # in export(), before adding 'investigation'
+    res = dict(answerability(g.conn, g.inv_id, _run_id(), start, end))
     res["investigation"] = g.inv_name
     return Response(json.dumps(res, indent=2, default=str), mimetype="application/json",
                     headers={"Content-Disposition": "attachment; filename=netcause_answerability.json"})

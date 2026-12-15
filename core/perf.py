@@ -57,12 +57,12 @@ def _ensure(conn, path):
         _READY.add(path)
 
 
-def stamp(conn, inv):
+def stamp(conn, inv, *, integrity=True):
     """Changes only when this investigation's evidence, integrity runs or config files change."""
     f = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(events_parsed), 0), COALESCE(SUM(size_bytes), 0) "
                      "FROM evidence_files WHERE investigation_id = ?", (inv,)).fetchone()
     try:
-        integ = conn.execute("SELECT COALESCE(MAX(id), 0) FROM integrity_runs WHERE investigation_id = ?", (inv,)).fetchone()[0]
+        integ = conn.execute("SELECT COALESCE(MAX(id), 0) FROM integrity_runs WHERE investigation_id = ?", (inv,)).fetchone()[0] if integrity else 0
     except Exception:
         integ = 0
     try:
@@ -86,7 +86,10 @@ def cached(conn, inv, kind, params, fn):
     path = dbfile(conn)
     if not path:                                   # in-memory working copy: never cache
         return fn()
-    st = stamp(conn, inv)
+    # An integrity run affects findings and reports, but never changes stored events.
+    evidence_only = {"summary", "activity", "gaps", "source_coverage", "question_evidence_v2", "vis_groups",
+                     "report_timestamps", "report_inventory"}
+    st = stamp(conn, inv, integrity=kind not in evidence_only)
     pkey = json.dumps(params, sort_keys=True, default=str)
     key = (path, inv, kind, pkey)
     hit = _MEM.get(key)
@@ -217,9 +220,9 @@ def _patch_timeline_chart():
 
 def _patch_speedups():
     """Cache the expensive building blocks. In-memory working copies are never cached (cached() checks the file path)."""
+    import core.coverage as coverage
     import core.missing_context as mc
     import core.visibility as vz
-    from core.shared import answerability as shared_answerability
 
     orig_groups = vz.load_groups
 
@@ -232,15 +235,8 @@ def _patch_speedups():
     def gaps(conn, inv, source, start, end, threshold):
         return cached(conn, inv, "gaps", {"src": source, "s": start, "e": end, "t": threshold},
                       lambda: orig_gaps(conn, inv, source, start, end, threshold))
-    mc._gaps = gaps
+    mc._gaps = coverage._gaps = gaps
 
-    orig_eval = mc.evaluate_investigation
-
-    def evaluate(conn, inv, run_id=None, start=None, end=None, catalog=None):
-        if catalog is None:                      # the default question catalog: reuse the shared cached result
-            return shared_answerability(conn, inv, run_id, start, end)
-        return orig_eval(conn, inv, run_id, start, end, catalog=catalog)
-    mc.evaluate_investigation = evaluate
 def install(app, db_path):
     """Call once, after every register_* call in app.py."""
     from flask import g, request
@@ -262,7 +258,7 @@ def install(app, db_path):
             took = time.perf_counter() - t
             if took >= SLOW_SECONDS:
                 print(f"[slow] {request.method} {request.path} {took:.2f}s", flush=True)
-        if request.method == "POST" and request.path in ("/api/import", "/import") and resp.status_code < 400:
+        if getattr(g, "imported", False):
             _background(db_path)
         return resp
 

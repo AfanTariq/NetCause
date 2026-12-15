@@ -1,0 +1,104 @@
+"""Exercise the registered Flask views on a private database without warming live data."""
+import io
+import runpy
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from core import perf, timeintegrity
+from core.correlation import run_correlation
+from database import db
+from reports.report_generator import build_report, build_story, story_text
+
+
+@pytest.fixture()
+def system(build_db, monkeypatch, tmp_path):
+    timestamp = datetime(2022, 1, 18, 12, tzinfo=timezone.utc)
+    conn, inv = build_db([
+        (timestamp, "dns", "dns_query", "192.0.2.1", None, {"domain": "test.example"}),
+        (timestamp, "apache", "http_request", "192.0.2.1", None, {"url": "/"}),
+    ])
+    run = run_correlation(conn, inv)["run_id"]
+    db.get_or_create_investigation(conn, "other")
+    monkeypatch.setenv("NETCAUSE_DB", conn.execute("PRAGMA database_list").fetchone()[2])
+    monkeypatch.setattr(perf, "install", lambda *args: None)
+    app = runpy.run_path(str(Path(__file__).parents[1] / "app.py"))["app"]
+    app.view_functions["api_import"].__globals__["PROJECT_ROOT"] = tmp_path
+    app.testing = True
+    yield app.test_client(), conn, inv, run
+    conn.close()
+
+
+def test_investigation_selection(system):
+    client, conn, inv, run = system
+    irun = timeintegrity.run_analysis(conn, inv)["run_id"]
+    assert client.get("/events?inv=unknown").status_code == 404
+    for path in ("event/1", "api/event/1", "api/time/event/1"):
+        assert client.get(f"/{path}?inv=other").status_code == 404
+        assert client.get(f"/{path}?inv=T").status_code == 200
+    for path in ("graph/frame", "report/download", "events", "timeline"):
+        assert client.get(f"/{path}?inv=other&run={run}").status_code == 404
+    assert client.get(f"/integrity/export?inv=other&irun={irun}").status_code == 404
+    with pytest.raises(ValueError):
+        build_report(conn, inv + 1, "other", run)
+
+
+def test_imports_with_identical_names_preserve_both_files(system):
+    client, conn, inv, run = system
+    sample = (Path(__file__).parents[1] / "sample_data/apache_sample.log").read_bytes()
+    for payload in (sample, sample + b"\n"):
+        response = client.post("/api/import", data={"inv_name": "audit", "source": "apache",
+                                                    "files": (io.BytesIO(payload), "same.log")})
+        assert response.get_json()["results"][0]["status"] == "imported"
+    paths = [Path(r[0]) for r in conn.execute("SELECT path FROM evidence_files WHERE filename='same.log' ORDER BY id")]
+    assert [p.read_bytes() for p in paths] == [sample, sample + b"\n"]
+
+
+def test_report_scope_sections_and_hash_status(system):
+    client, conn, inv, run = system
+    report = build_report(conn, inv, "T", run, start="2023-01-01", verify_hashes=True)
+    assert not report["timeline"] and not report["integrity_checked"]
+    assert report["hash_checks"]["checked"] == 0
+    report["include"] = ["inventory"]
+    text = story_text(build_story(report))
+    assert "Appendix E" in text and "Appendix C" not in text
+    assert "Recomputed 0 of 1" in text
+    url = "/report/download?inv=T&cfg=1&sec=inventory"
+    data = client.get(url + "&fmt=json").get_json()
+    assert not data["missing"] and not data["answerability"]["questions"]
+    assert not data["timeline"] and not data["top_relationships"]
+    assert client.get(url + "&fmt=pdf").data.startswith(b"%PDF")
+
+
+def test_integrity_does_not_invalidate_event_summaries(system):
+    client, conn, inv, run = system
+    summary = perf.summary(conn, inv)
+    before = perf.stamp(conn, inv)
+    timeintegrity.run_analysis(conn, inv)
+    assert perf.stamp(conn, inv) != before
+    assert perf.summary(conn, inv) is summary
+
+
+def test_relocated_evidence_requires_matching_hash(system, tmp_path, monkeypatch):
+    from core import missing_context
+    from core.integrity import sha256_file
+    from reports.report_generator import _inventory
+
+    _, conn, inv, _ = system
+    monkeypatch.setattr(missing_context, "PROJECT_ROOT", tmp_path)
+    old = tmp_path / "old" / "NetCause" / "data" / "sample.log"
+    local = tmp_path / "data" / "sample.log"
+    local.parent.mkdir()
+    local.write_bytes(b"original")
+    conn.execute("UPDATE evidence_files SET path=?, sha256=?", (str(old), sha256_file(local)))
+    conn.commit()
+    files, mismatches = _inventory(conn, inv, True)
+    assert not mismatches and files[0]["verified_path"] == str(local) and files[0]["path"] == str(old)
+    check = missing_context.analyze(conn, inv, verify_hashes=True)["hash_check"]
+    assert check["matched"] == 1 and len(check["relocated_matches"]) == 1
+    local.write_bytes(b"different")
+    files, mismatches = _inventory(conn, inv, True)
+    assert not mismatches and "verified_path" not in files[0]
+    check = missing_context.analyze(conn, inv, verify_hashes=True)["hash_check"]
+    assert check["not_found"] == 1 and check["matched"] == check["mismatched"] == 0

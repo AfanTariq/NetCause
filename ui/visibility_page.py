@@ -159,7 +159,7 @@ def experiment():
 
 def experiment_export(xid):
     x = ax.get_experiment(g.conn, xid)
-    if not x:
+    if not x or x["investigation_id"] != g.inv_id:
         return jsonify(error="no such experiment"), 404
     return Response(json.dumps(x, indent=2, default=str), mimetype="application/json",
                     headers={"Content-Disposition": f"attachment; filename=netcause_abstraction_experiment_{xid}.json"})

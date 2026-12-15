@@ -38,7 +38,7 @@ def _where(investigation_id, ips=None, usernames=None, sources=None, event_types
         params.append(f"%{text}%")
     if linked_run:
         where.append("id IN (SELECT event_a_id FROM relationships WHERE run_id = ? "
-                     "UNION SELECT event_b_id FROM relationships WHERE run_id = ?)")
+                     "UNION ALL SELECT event_b_id FROM relationships WHERE run_id = ?)")
         params.extend([linked_run, linked_run])
     return " AND ".join(where), params
 
@@ -101,7 +101,7 @@ def get_event(conn, event_id):
     return ev
 
 
-def get_event_links(conn, event_id, run_id):
+def get_event_links(conn, event_id, run_id, limit=-1):
     if not run_id:
         return []
     rows = conn.execute(
@@ -109,8 +109,8 @@ def get_event_links(conn, event_id, run_id):
         "ea.timestamp AS a_ts, ea.source_type AS a_src, ea.description AS a_desc, "
         "eb.timestamp AS b_ts, eb.source_type AS b_src, eb.description AS b_desc "
         "FROM relationships r JOIN events ea ON ea.id = r.event_a_id JOIN events eb ON eb.id = r.event_b_id "
-        "WHERE r.run_id = ? AND (r.event_a_id = ? OR r.event_b_id = ?) ORDER BY r.score DESC",
-        (run_id, event_id, event_id)).fetchall()
+        "WHERE r.run_id = ? AND (r.event_a_id = ? OR r.event_b_id = ?) ORDER BY r.score DESC, r.id LIMIT ?",
+        (run_id, event_id, event_id, limit)).fetchall()
     links = []
     for r in rows:
         if r["event_a_id"] == event_id:

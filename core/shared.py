@@ -1,20 +1,25 @@
-"""Shared, cached results so every page and the PDF show the same numbers."""
-from core.answerability import evaluate_investigation
+"""Share evidence queries across correlation runs without reusing relationship verdicts."""
+from core import perf
+from core.answerability import Ctx, evaluate_investigation
 from core.timestats import timestamp_stats  # noqa: F401  (re-exported)
 
-_CACHE = {}
 
+def evidence_context(conn, inv, run_id=None, start=None, end=None):
+    ctx = Ctx(conn, inv, run_id, start, end)
+    if not perf.dbfile(conn) or conn.in_transaction:
+        return ctx
 
-def _stamp(conn, inv, run_id):
-    e = conn.execute("SELECT MAX(id), COUNT(*) FROM events WHERE investigation_id = ?", (inv,)).fetchone()
-    r = conn.execute("SELECT COUNT(*) FROM relationships WHERE run_id = ?", (run_id,)).fetchone()[0] if run_id else 0
-    return (e[0], e[1], r)
+    def collect():
+        # Only source/field counts, files, shared identifiers and samples are memoized.
+        # Relationship queries and their samples always use the requested run.
+        base = Ctx(conn, inv, None, start, end)
+        evaluate_investigation(conn, inv, None, start, end, context=base)
+        return base._cache
+
+    ctx._cache = dict(perf.cached(conn, inv, "question_evidence_v2", [start, end], collect))
+    return ctx
 
 
 def answerability(conn, inv, run_id=None, start=None, end=None):
-    key = (inv, run_id, start, end, _stamp(conn, inv, run_id))
-    if key not in _CACHE:
-        if len(_CACHE) >= 8:
-            _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[key] = evaluate_investigation(conn, inv, run_id, start, end)
-    return _CACHE[key]
+    ctx = evidence_context(conn, inv, run_id, start, end)
+    return evaluate_investigation(conn, inv, run_id, start, end, context=ctx)

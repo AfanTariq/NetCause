@@ -3,6 +3,7 @@
 Deterministic. Every verdict comes from counting stored events, fields, files and relationships.
 Nothing here uses a model, a threshold learned from data, or a probability.
 """
+import json
 import re
 import time
 
@@ -97,11 +98,26 @@ class Ctx:
         return sql, params
 
     def _cached(self, key, fn):
+        key = json.dumps(key)
         if key not in self._cache:
             self._cache[key] = fn()
         return self._cache[key]
 
+    def _group_stats(self, sources, etypes, field=None):
+        column = "tz" if field is None else "f" + str(self._cache["fields"].index(field))
+        metric = "tz" if field is None else "p"
+        result = {}
+        for row in self._cache["groups"]:
+            if (sources and row["s"] not in sources) or (etypes and row["kind"] not in etypes):
+                continue
+            item = result.setdefault(row["s"], {"n": 0, metric: 0})
+            item["n"] += row["n"]
+            item[metric] += row[column]
+        return result
+
     def source_stats(self, sources=None, etypes=None):
+        if "groups" in self._cache:
+            return self._group_stats(sources, etypes)
         def run():
             sql, params = self._filter(sources, etypes)
             rows = self.conn.execute(
@@ -111,6 +127,8 @@ class Ctx:
         return self._cached(("stats", _key(sources), _key(etypes)), run)
 
     def field_stats(self, field, sources=None, etypes=None):
+        if field in self._cache.get("fields", ()):
+            return self._group_stats(sources, etypes, field)
         def run():
             expr = field_expr(field)
             sql, params = self._filter(sources, etypes)
@@ -131,17 +149,32 @@ class Ctx:
             return [(r["v"], r["c"]) for r in rows]
         return self._cached(("shared", field, _key(sources), _key(etypes), min_sources), run)
 
+    def _file_groups(self):
+        sql, params = self._filter()
+        rows = self.conn.execute(
+            "SELECT f.id, f.filename, f.path, f.source_type AS stype, e.source_type AS source, "
+            "e.event_type AS kind, COUNT(*) AS n FROM events e JOIN evidence_files f ON f.id=e.evidence_file_id "
+            "WHERE e.investigation_id=?" + sql + " GROUP BY f.id, e.source_type, e.event_type", [self.inv] + params)
+        return [dict(r) for r in rows]
+
     def files(self, sources=None, etypes=None):
         def run():
-            sql, params = self._filter(sources, etypes)
-            rows = self.conn.execute(
-                "SELECT f.id AS id, f.filename AS filename, f.path AS path, f.source_type AS stype, COUNT(*) AS n "
-                "FROM events e JOIN evidence_files f ON f.id = e.evidence_file_id WHERE e.investigation_id = ?"
-                + sql + " GROUP BY f.id ORDER BY n DESC, f.id LIMIT ?", [self.inv] + params + [FILE_LIMIT])
-            return [{"filename": r["filename"], "path": r["path"], "source": r["stype"], "events": r["n"]} for r in rows]
+            totals = {}
+            for row in self._cached(("file_groups",), self._file_groups):
+                if (sources and row["source"] not in sources) or (etypes and row["kind"] not in etypes):
+                    continue
+                item = totals.setdefault(row["id"], {"filename": row["filename"], "path": row["path"],
+                                                       "source": row["stype"], "events": 0})
+                item["events"] += row["n"]
+            ids = sorted(totals, key=lambda fid: (-totals[fid]["events"], fid))
+            return [totals[fid] for fid in ids[:FILE_LIMIT]]
         return self._cached(("files", _key(sources), _key(etypes)), run)
 
     def samples(self, sources, etypes, field=None, value=None, limit=SAMPLE_LIMIT):
+        key = ("samples", _key(sources), _key(etypes), field, value, limit)
+        return self._cached(key, lambda: self._samples(sources, etypes, field, value, limit))
+
+    def _samples(self, sources, etypes, field, value, limit):
         present = sorted(self.source_stats(sources, etypes))
         if not present:
             return []
@@ -430,7 +463,7 @@ def evaluate_question(ctx, q):
     }
 
 
-def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None):
+def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None, *, context=None):
     """Evaluate every question. `catalog` is an optional list of raw question dicts (used by tests);
     by default the core catalog plus config/custom_questions.json is used."""
     t0 = time.perf_counter()
@@ -439,7 +472,9 @@ def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=
     else:
         questions, warnings = normalize_catalog(catalog, "supplied")
         n_custom = 0
-    ctx = Ctx(conn, investigation_id, run_id, start, end)
+    ctx = context or Ctx(conn, investigation_id, run_id, start, end)
+    if not ctx._cache and questions:
+        _prime_field_stats(ctx, [r for q in questions for r in q["requirements"]])
     out = [evaluate_question(ctx, q) for q in questions]
 
     counts = {SUPPORTED: 0, PARTIAL: 0, UNSUPPORTED: 0}
@@ -514,8 +549,8 @@ def evaluate_question(ctx, q):
     return out
 
 
-def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None):
-    res = _orig_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog)
+def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None, *, context=None):
+    res = _orig_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog, context=context)
     qs = res["questions"]
     rel = [q for q in qs if q["relevance"].startswith("Relevant")]
     w = sum(q["weight"] for q in rel)
@@ -535,47 +570,31 @@ def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=
         "A requirement can be satisfied by a derived representation (for example DNS queries decoded from a packet capture). The result "
         "then says which representation answered it. It is never presented as a separate DNS or web server log."]
     return res
-# ---- speed: field statistics for several fields are gathered together, once per evaluation ----
-def _prime_field_stats(self, specs):
-    """Fill the cache for every (field, sources, event types) combination the catalog needs, grouped by source set,
-    so each group is a single pass over the events instead of one pass per requirement."""
-    groups = {}
-    for s in specs:
-        if s.get("kind") == "attribute" and s.get("field"):
-            groups.setdefault((_key(s.get("sources")), _key(s.get("event_types"))), []).append(s["field"])
-        for o in s.get("options") or []:
-            if o.get("kind") == "attribute" and o.get("field"):
-                groups.setdefault((_key(o.get("sources")), _key(o.get("event_types"))), []).append(o["field"])
-    for (src, et), fields in groups.items():
-        fields = sorted(set(fields))
-        sql, params = self._filter(list(src) or None, list(et) or None)
-        sel = ", ".join(f"COALESCE(SUM(({field_expr(f)}) IS NOT NULL), 0) AS f{i}" for i, f in enumerate(fields))
-        rows = self.conn.execute(f"SELECT e.source_type AS s, COUNT(*) AS n, {sel} FROM events e WHERE e.investigation_id = ?" + sql
-                                 + " GROUP BY e.source_type", [self.inv] + params).fetchall()
-        for i, f in enumerate(fields):
-            self._cache[("field", f, src, et)] = {r["s"]: {"n": r["n"], "p": r[f"f{i}"]} for r in rows}
 
 
-Ctx.prime = _prime_field_stats
-_prev_evaluate_investigation = evaluate_investigation
+def _prime_field_stats(ctx, specs):
+    """Aggregate once by source and event type, then apply each requirement's filters."""
+    fields = set()
 
+    def collect(spec):
+        if spec["kind"] == "attribute":
+            fields.add(spec["field"])
+        elif spec["kind"] == "identifier":
+            fields.update(spec["fields"])
+        for option in spec.get("options", []):
+            collect(option)
 
-def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None):
-    """Same result as before. Field statistics are primed in grouped passes first, but only through the context cache."""
-    import core.answerability as me
-    orig_ctx = me.Ctx
-
-    class FastCtx(orig_ctx):
-        def __init__(self, *a, **k):
-            super().__init__(*a, **k)
-            try:
-                from core.question_catalog import load_catalog, normalize_catalog
-                qs = load_catalog()[0] if catalog is None else normalize_catalog(catalog, "supplied")[0]
-                self.prime([r for q in qs for r in q["requirements"]])
-            except Exception:
-                pass                       # priming is an optimisation only; the normal path still works
-    me.Ctx = FastCtx
-    try:
-        return _prev_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog)
-    finally:
-        me.Ctx = orig_ctx
+    for spec in specs:
+        collect(spec)
+    # Keep the normal per-field query path for unusually large custom catalogs.
+    if len(fields) > 64:
+        return
+    fields = sorted(fields)
+    sql, params = ctx._filter()
+    columns = "".join(f", COUNT({field_expr(f)}) AS f{i}" for i, f in enumerate(fields))
+    rows = ctx.conn.execute(
+        "SELECT e.source_type AS s, e.event_type AS kind, COUNT(*) AS n, COALESCE(SUM(e.tz_assumed),0) AS tz"
+        + columns + " FROM events e WHERE e.investigation_id=?" + sql +
+        " GROUP BY e.source_type,e.event_type ORDER BY e.source_type,e.event_type", [ctx.inv] + params)
+    ctx._cache["groups"] = [dict(r) for r in rows]
+    ctx._cache["fields"] = fields

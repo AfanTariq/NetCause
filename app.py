@@ -6,8 +6,8 @@ Other DB: $env:NETCAUSE_DB="netcause_demo.db"; python app.py
 """
 import json
 import os
-import tempfile
-import time
+from io import BytesIO
+from uuid import uuid4
 from core import perf
 
 from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request,
@@ -16,7 +16,8 @@ from jinja2 import DictLoader
 from werkzeug.utils import secure_filename
 
 from core.config import DEFAULT_DB_PATH, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
-from core.correlation import latest_run_id, list_runs, run_correlation
+from core.correlation import latest_run_id, list_runs
+from core.correlation_jobs import CorrelationJobs
 from core.evidence_sufficiency import assess, summarize
 from core.evidence_views import experiment_rows, missing_evidence, missing_lines, visibility
 from core.graph_builder import build_graph
@@ -28,7 +29,7 @@ from core.timeline import (activity_buckets, annotate_order, build_timeline, cou
 from core.timeutil import to_bound
 from database import db
 from parsers import PARSERS
-from reports.report_generator import build_report, write_json, write_pdf
+from reports.report_generator import build_report, write_pdf
 from ui.graph_view import render_graph_html
 # imports: add
 from core.shared import answerability as shared_answerability
@@ -36,6 +37,7 @@ from core.shared import answerability as shared_answerability
 
 DB_PATH = os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
 MAX_SCOPE_WITHOUT_DATES = 400_000
+correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024
@@ -186,6 +188,7 @@ TEMPLATES = {
 {% if rel_cats %}<table><tr><th>Category</th><th>Count</th><th>Meaning</th></tr>
 {% for k, n in rel_cats.items() %}<tr><td>{{ k }}</td><td>{{ n }}</td><td>{{ cat_notes.get(k, '') }}</td></tr>{% endfor %}</table>
 <p class="muted" style="font-size:12px;margin:8px 0 0">Scores rank relationships. They are not probabilities of causality.</p>
+{% elif run_id %}<p class="muted">No relationships in this run. Check the selected dates and sources.</p>
 {% else %}<p class="muted">No correlation run yet. Use the form below.</p>{% endif %}</div>
 </div>
 
@@ -202,13 +205,16 @@ TEMPLATES = {
 <p style="margin:10px 0 0"><a href="{{ url_for('sufficiency', inv=inv, run=run_id) }}">Open the full assessment</a> &middot; <a href="{{ url_for('missing_page', inv=inv, run=run_id) }}">Missing evidence analysis</a></p></div>
 
 <div class="card"><h3>Run correlation</h3>
+{% if active_job %}<p class="note">Correlation in progress. <a href="{{ url_for('correlation_progress', inv=inv, token=active_job) }}">View progress or cancel</a></p>{% endif %}
 <form method="post" action="{{ url_for('correlate_route') }}" class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">
+<input type="hidden" name="select_sources" value="1">
 Window <select name="window"><option value="60">1 min</option><option value="300" selected>5 min</option><option value="900">15 min</option><option value="1800">30 min</option></select>
 <input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end 2022-01-18 12:10">
 {% for c in cov %}<label><input type="checkbox" name="sources" value="{{ c.source }}" checked> {{ c.source }}</label>{% endfor %}
+<label><input type="checkbox" name="fresh" value="1"> Force a new run</label>
 <button>Run</button></form>
-<p class="muted" style="margin:0">Large investigations need a start and end. Type full times such as 2022-01-18 12:10 in both boxes.</p>
+<p class="muted" style="margin:0">Matching completed runs are reused unless you force a new run. Large investigations need a start and end. Type full times such as 2022-01-18 12:10 in both boxes.</p>
 {% if runs %}<table style="margin-top:12px"><tr><th>Run</th><th>Created</th><th>Window</th><th>Scope</th><th>Events</th><th>Relationships</th><th></th></tr>
 {% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.window_seconds }}s</td>
 <td class="mono">{{ r.scope_start or 'all' }} to {{ r.scope_end or 'all' }}</td><td>{{ r.events_in_scope }}</td><td>{{ r.relationships }}</td>
@@ -218,6 +224,23 @@ Window <select name="window"><option value="60">1 min</option><option value="300
 <table style="margin-top:10px"><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Lines</th><th>Events</th><th>Unrecognized</th></tr>
 {% for f in files %}<tr><td>{{ f['filename'] }}</td><td>{{ f['source_type'] }}</td><td class="mono" title="{{ f['sha256'] }}">{{ f['sha256'][:24] }}...</td>
 <td>{{ f['lines_total'] }}</td><td>{{ f['events_parsed'] }}</td><td>{{ f['lines_unrecognized'] }}</td></tr>{% endfor %}</table></details></div>
+{% endblock %}""",
+
+"correlation.html": """{% extends "base.html" %}
+{% block body %}
+<h1>Correlation</h1>
+<p class="sub">{{ inv }} &middot; {{ job.options.window_seconds }} second window</p>
+<div class="card" id="correlation-job" data-status="{{ status_url }}">
+<h2 id="stage" role="status">{{ job.stage }}</h2>
+<progress id="bar" aria-label="Estimated progress" style="width:100%;accent-color:var(--accent)" max="100" value="{{ job.percent }}"></progress>
+<p id="details">{{ job.percent }}% &middot; {{ job.elapsed }}s elapsed</p>
+<form action="{{ cancel_url }}" method="post" id="cancel-job" {% if job.state != 'running' or job.percent >= 99 %}hidden{% endif %}>
+<button>Cancel</button></form>
+<p class="muted" id="connection"></p>
+<a href="{{ url_for('overview', inv=inv) }}">Return to overview</a>
+<noscript><p>Refresh this page for the latest progress.</p></noscript>
+</div>
+{% if job.state == 'running' %}<script src="{{ url_for('static', filename='correlation.js') }}"></script>{% endif %}
 {% endblock %}""",
 
 "events.html": """{% extends "base.html" %}
@@ -628,12 +651,27 @@ app.jinja_env.loader = DictLoader(TEMPLATES)
 
 @app.before_request
 def load_context():
+    if request.endpoint == "static":
+        return
     g.conn = db.connect(DB_PATH)
     g.invs = g.conn.execute("SELECT id, name FROM investigations ORDER BY id").fetchall()
     wanted = request.values.get("inv")
-    chosen = next((r for r in g.invs if r["name"] == wanted), None) or (g.invs[0] if g.invs else None)
+    chosen = next((r for r in g.invs if r["name"] == wanted), None)
+    creating = (request.method == "POST" and request.endpoint in {"api_import", "import_page"}
+                and wanted == request.form.get("inv_name", "").strip())
+    if wanted and chosen is None and not creating:
+        abort(404)
+    if chosen is None and g.invs:
+        chosen = g.invs[0]
     g.inv_id = chosen["id"] if chosen else None
     g.inv_name = chosen["name"] if chosen else None
+    # Check the parent record before any view uses a run ID, including exports.
+    for arg, table in (("run", "correlation_runs"), ("irun", "integrity_runs")):
+        if request.args.get(arg):
+            rid = request.args.get(arg, type=int)
+            if not g.conn.execute(f"SELECT 1 FROM {table} WHERE id=? AND investigation_id=?",
+                                  (rid, g.inv_id)).fetchone():
+                abort(404)
 
 
 @app.teardown_appcontext
@@ -700,7 +738,9 @@ def report_selection():
 
 def make_report(sel):
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, g.inv_id)
-    start, end = bound(request.args.get("start")), bound(request.args.get("end"))
+    start, end = to_bound(request.args.get("start")), to_bound(request.args.get("end"))
+    if start and end and start > end:
+        raise ValueError("Report start must be before or equal to end.")
     import copy
     report = copy.deepcopy(build_report(g.conn, g.inv_id, g.inv_name, run_id, start, end, verify_hashes=bool(request.args.get("verify"))))
     report["include"] = list(sel)
@@ -708,11 +748,18 @@ def make_report(sel):
         report["evidence_files"] = []
     if "relationships" not in sel:
         report["top_relationships"] = []
+        report["hub_events"] = []
+        report["basis_counts"] = {}
     if "timeline" not in sel:
         report["timeline"] = []
+        report["ordering"] = {}
+        report["timeline_timestamps"] = {}
     if "answerability" not in sel:
         report["sufficiency"] = []
-        report["sufficiency_summary"] = summarize([])
+        report["answerability"]["questions"] = []
+    if "missing" not in sel:
+        report["missing"] = []
+        report["missing_lines"] = []
     report["missing_evidence"] = report["missing_lines"] if "missing" in sel else []
     return report, run_id
 
@@ -748,7 +795,7 @@ def overview():
     res = shared_answerability(g.conn, g.inv_id, run_id, None, None)
 
     return render_template(
-        "overview.html", stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
+        "overview.html", active_job=correlations.active(g.inv_id), stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
         files=files, runs=list_runs(g.conn, g.inv_id), hours=hours, unit=unit, run_id=run_id,
         rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
         items=res["questions"], summary=res["summary"],
@@ -803,7 +850,7 @@ def timeline():
 @app.route("/event/<int:event_id>")
 def event_detail(event_id):
     ev = get_event(g.conn, event_id)
-    if not ev:
+    if not ev or ev["investigation_id"] != g.inv_id:
         abort(404)
     run_id = request.args.get("run", type=int) or (latest_run_id(g.conn, g.inv_id) if g.inv_id else None)
     extra_text = json.dumps(ev["extra"], indent=2) if ev["extra"] else ""
@@ -814,10 +861,10 @@ def event_detail(event_id):
 @app.route("/api/event/<int:event_id>")
 def api_event(event_id):
     ev = get_event(g.conn, event_id)
-    if not ev:
+    if not ev or ev["investigation_id"] != g.inv_id:
         return jsonify(error="event not found"), 404
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, ev["investigation_id"])
-    return jsonify(event=ev, links=get_event_links(g.conn, event_id, run_id)[:30],
+    return jsonify(event=ev, links=get_event_links(g.conn, event_id, run_id, limit=30),
                    order_gap=previous_event_gap(g.conn, event_id), run=run_id)
 
 
@@ -835,7 +882,7 @@ def graph_frame():
         return "No correlation run yet."
     data = build_graph(g.conn, g.inv_id, run_id, min_score=request.args.get("min_score", 0, type=int),
                        ip=request.args.get("ip") or None,
-                       max_relationships=request.args.get("max", 150, type=int))
+                       max_relationships=max(1, request.args.get("max", 150, type=int)))
     return render_graph_html(data, f"Run {run_id}", {"inv": g.inv_name, "run": run_id})
 
 
@@ -843,16 +890,54 @@ def graph_frame():
 def correlate_route():
     if (r := need_inv()):
         return r
-    window = request.form.get("window", type=int) or 300
-    start, end = bound(request.form.get("start")), bound(request.form.get("end"))
-    sources = request.form.getlist("sources") or None
-    size = count_events(g.conn, g.inv_id, sources=sources, start=start, end=end)
-    if size > MAX_SCOPE_WITHOUT_DATES and not (start and end):
-        return redirect(url_for("overview", inv=g.inv_name,
-                                error=f"{size} events in scope. Set a start and end time first."))
-    res = run_correlation(g.conn, g.inv_id, window, start, end, sources)
-    return redirect(url_for("timeline", inv=g.inv_name, run=res["run_id"], linked=1,
-                            start=request.form.get("start") or None, end=request.form.get("end") or None))
+    if request.form.get("inv") != g.inv_name:
+        abort(400)
+    try:
+        start, end = (to_bound(request.form.get(k)) for k in ("start", "end"))
+    except (ValueError, OverflowError):
+        return redirect(url_for("overview", inv=g.inv_name, error="Enter valid start and end times in UTC."))
+    if start and end and start > end:
+        return redirect(url_for("overview", inv=g.inv_name, error="Start must be before or equal to end."))
+    window = request.form.get("window", 300, type=int)
+    if window <= 0:
+        abort(400)
+    sources = sorted(set(request.form.getlist("sources")))
+    if not sources and request.form.get("select_sources"):
+        return redirect(url_for("overview", inv=g.inv_name, error="Select at least one source."))
+    options = dict(window_seconds=window, start=start, end=end, sources=sources or None,
+                   fresh=request.form.get("fresh") == "1")
+    try:
+        token = correlations.start(g.inv_id, options)
+    except ValueError as exc:
+        return redirect(url_for("overview", inv=g.inv_name, error=str(exc)))
+    return redirect(url_for("correlation_progress", inv=g.inv_name, token=token), code=303)
+
+
+@app.route("/correlation/<token>", methods=["GET", "POST"])
+def correlation_progress(token):
+    if request.args.get("inv") != g.inv_name:
+        abort(404)
+    job = correlations.status(token, g.inv_id, cancel=request.method == "POST")
+    if not job:
+        abort(404)
+    params = dict(inv=g.inv_name, token=token)
+    page = url_for("correlation_progress", **params)
+    if request.method == "POST":
+        return redirect(page, code=303)
+    target = None
+    if job["state"] == "done":
+        opts, result = job["options"], job["result"]
+        target = url_for("timeline", inv=g.inv_name, run=result["run_id"], linked=1,
+                         start=opts["start"], end=opts["end"], reused=1 if result.get("reused") else None,
+                         truncated=1 if result["truncated"] else None)
+    if request.args.get("status"):
+        response = jsonify(dict(job, target=target))
+        response.cache_control.no_store = True
+        return response
+    if target:
+        return redirect(target)
+    return render_template("correlation.html", job=job, cancel_url=page,
+                           status_url=url_for("correlation_progress", status=1, **params))
 
 
 @app.route("/sufficiency")
@@ -927,11 +1012,36 @@ def report_download():
     try:
         report, _ = make_report(report_selection())
         fmt = "json" if request.args.get("fmt") == "json" else "pdf"
-        path = os.path.join(tempfile.mkdtemp(), f"netcause_report.{fmt}")
-        (write_json if fmt == "json" else write_pdf)(report, path)
-        return send_file(path, as_attachment=True)
+        stream = BytesIO()
+        if fmt == "json":
+            stream.write(json.dumps(report, indent=2, default=str).encode("utf-8"))
+        else:
+            write_pdf(report, stream)
+        stream.seek(0)
+        return send_file(stream, as_attachment=True, download_name=f"netcause_report.{fmt}")
     except Exception as exc:
         return redirect(url_for("report_page", inv=g.inv_name, error=f"Report failed: {exc}"))
+
+
+def _import_uploads(name, source, year):
+    if source and source not in PARSERS:
+        abort(400, "Unknown evidence source")
+    inv_id = db.get_or_create_investigation(g.conn, name)
+    folder = PROJECT_ROOT / "data" / "uploads" / uuid4().hex
+    results = []
+    for i, upload in enumerate(request.files.getlist("files")):
+        if not upload.filename:
+            continue
+        sub = folder / str(i)
+        sub.mkdir(parents=True, exist_ok=False)
+        dest = sub / (secure_filename(upload.filename) or "evidence")
+        with dest.open("xb") as target:
+            upload.save(target)
+        result = import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year)
+        result["filename"] = upload.filename
+        results.append(result)
+    g.imported = any(r["status"] == "imported" for r in results)
+    return inv_id, results
 
 
 @app.route("/import", methods=["GET", "POST"])
@@ -941,16 +1051,7 @@ def import_page():
         name = request.form.get("inv_name", "").strip() or "Investigation-001"
         source = request.form.get("source") or None
         year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
-        inv_id = db.get_or_create_investigation(g.conn, name)
-        folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
-        for i, f in enumerate(request.files.getlist("files")):
-            if not f.filename:
-                continue
-            sub = folder / str(i)
-            sub.mkdir(parents=True, exist_ok=True)
-            dest = sub / secure_filename(f.filename)
-            f.save(dest)
-            results.append(import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year))
+        inv_id, results = _import_uploads(name, source, year)
         g.inv_name, g.inv_id = name, inv_id
     inventory = []
     if g.inv_id is not None:
@@ -967,20 +1068,10 @@ def api_import():
     name = request.form.get("inv_name", "").strip() or "Investigation-001"
     source = request.form.get("source") or None
     year = request.form.get("year", type=int) or DEFAULT_SYSLOG_YEAR
+    if source and source not in PARSERS:
+        return jsonify(error="Unknown evidence source"), 400
     try:
-        inv_id = db.get_or_create_investigation(g.conn, name)
-        folder = PROJECT_ROOT / "data" / "uploads" / str(int(time.time()))
-        out = []
-        for i, f in enumerate(request.files.getlist("files")):
-            if not f.filename:
-                continue
-            sub = folder / str(i)
-            sub.mkdir(parents=True, exist_ok=True)
-            dest = sub / secure_filename(f.filename)
-            f.save(dest)
-            r = import_evidence_file(g.conn, inv_id, dest, source_type=source, year=year)
-            r["filename"] = f.filename
-            out.append(r)
+        _, out = _import_uploads(name, source, year)
         return jsonify(investigation=name, results=out)
     except Exception as exc:
         return jsonify(error=f"{type(exc).__name__}: {exc}"), 500

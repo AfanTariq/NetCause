@@ -3,7 +3,7 @@ import json
 
 from flask import g, jsonify, redirect, render_template, request, url_for
 
-from core import timeintegrity as ti
+from core import perf, timeintegrity as ti
 from core.correlation import latest_run_id, list_runs as list_corr_runs
 from core.partial_order import build, render_svg
 from core.time_experiments import run_experiment
@@ -18,6 +18,8 @@ TIMELINE = """{% extends "base.html" %}
 <style>.flag.est{background:#dcfce7;color:#166534}.flag.oo{background:#f1f5f9;color:#334155;border:1px dashed #64748b}
 .flag.crit{background:#fee2e2;color:#991b1b}.est-line{font-size:11px;color:#166534}</style>
 <h1>Timeline</h1>
+{% if request.args.get('reused') %}<div class="note">Reused completed run {{ run_id }} for these settings and evidence.</div>{% endif %}
+{% if request.args.get('truncated') %}<div class="note">This run reached the relationship limit. Narrow the time range to see more detail.</div>{% endif %}
 <p class="sub">{{ total }} events in scope, in original-timestamp order. Markers come from the selected integrity run. Original timestamps are never changed, and estimated times are shown separately.</p>
 {% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
 {% if not irun %}<div class="note">No integrity run exists yet, so only basic markers are shown. <a href="{{ url_for('integrity_page', inv=inv) }}">Run the integrity analysis</a> for anomaly, offset and ordering-only information.</div>{% endif %}
@@ -224,6 +226,8 @@ def _bound(v):
 
 def _args():
     a = request.args.to_dict(flat=False)
+    a.pop("reused", None)
+    a.pop("truncated", None)
     a["inv"] = [g.inv_name]
     return a
 
@@ -287,12 +291,13 @@ def timeline_view():
         tol = run["params"]["cross_tolerance_s"] if run else ti.DEFAULTS["cross_tolerance_s"]
         po = build(evs, tol=tol, file_reliable=ti.file_reliability(run), max_events=200)
         svg = render_svg(po, href=lambda i: url_for("event_detail", event_id=i, inv=g.inv_name))
+    summary = perf.summary(g.conn, g.inv_id)
     return render_template(
         "timeline.html", events=rows, total=total, page=page, size=size, pages=max(1, -(-total // size)), args=_args(),
         run_id=run_id, runs=list_corr_runs(g.conn, g.inv_id), iruns=iruns, irun=irun, chart=chart, kind_info=ti.KIND_INFO,
         akinds=sorted(run["summary"]["counts"]) if run else [], present=present, po=po, svg=svg,
-        sources=_sources(), sel_sources=_csv("source") or [], etypes=[r[0] for r in g.conn.execute(
-            "SELECT DISTINCT event_type FROM events WHERE investigation_id = ? ORDER BY 1", (g.inv_id,))],
+        sources=[r["source"] for r in summary["sources"]], sel_sources=_csv("source") or [],
+        etypes=summary["event_types"],
         tz_count=sum(1 for e in rows if e["tz_assumed"]), flagged=sum(1 for e in rows if e["t_flags"] or e.get("order_anomaly")),
         note=timezone_note(rows))
 
@@ -375,13 +380,13 @@ def integrity_export():
 
 def api_time_event(event_id):
     ev = get_event(g.conn, event_id)
-    if not ev:
+    if not ev or ev["investigation_id"] != g.inv_id:
         return jsonify(error="event not found"), 404
     run_id = request.args.get("run", type=int) or latest_run_id(g.conn, ev["investigation_id"])
     irun = request.args.get("irun", type=int)
     t = ti.event_temporal(g.conn, ev, irun)
     t["order_gap"] = previous_event_gap(g.conn, event_id)
-    return jsonify(event=ev, links=get_event_links(g.conn, event_id, run_id)[:30], temporal=t)
+    return jsonify(event=ev, links=get_event_links(g.conn, event_id, run_id, limit=30), temporal=t)
 
 
 def register(app, templates, db_path):

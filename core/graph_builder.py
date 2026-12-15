@@ -12,7 +12,7 @@ LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-
 def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip=None, max_relationships=150):
     sql = ("SELECT r.id, r.event_a_id, r.event_b_id, r.category, r.score, r.time_diff_seconds, "
            "r.matched_json, r.reason FROM relationships r ")
-    where, params = ["r.run_id = ?", "r.score >= ?"], [run_id, min_score]
+    where, params = ["r.run_id = ?", "r.investigation_id = ?", "r.score >= ?"], [run_id, investigation_id, min_score]
     if categories:
         where.append(f"r.category IN ({','.join('?' * len(categories))})")
         params.extend(categories)

@@ -14,6 +14,7 @@ from pathlib import Path
 from core import timeintegrity as ti
 from core import visibility as vz
 from core.answerability import Ctx, evaluate_investigation
+from core.shared import evidence_context
 from core.config import PROJECT_ROOT
 from core.evidence_views import _gaps
 from core.integrity import sha256_file
@@ -162,11 +163,26 @@ def _rel_in_window(conn, run_id, source, lo, hi):
 
 
 def _resolve_path(path):
+    """Return the recorded file or a candidate from a relocated NetCause tree.
+    Callers must compare hashes before treating a relocated file as a match.
+    """
     p = Path(path)
-    if p.exists():
+    if not p.is_absolute():
+        p = Path(PROJECT_ROOT) / p
+    if p.is_file():
         return p
-    q = Path(PROJECT_ROOT) / path
-    return q if q.exists() else None
+    parts = p.parts
+    for i in range(len(parts) - 2):
+        if parts[i].lower() == "netcause" and parts[i + 1].lower() == "data":
+            root = (Path(PROJECT_ROOT) / "data").resolve()
+            candidate = root.joinpath(*parts[i + 2:]).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return candidate
+    return None
+
+
+def _relocated(path, resolved):
+    return Path(path).is_absolute() and resolved != Path(path)
 
 
 def _resolvers(attr_ids, own, present):
@@ -184,9 +200,10 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         questions, qwarn, _ = load_catalog()
     else:
         questions, qwarn = normalize_catalog(catalog, "supplied")
-    ans = evaluate_investigation(conn, inv, run_id, start, end, catalog=catalog)
+    ctx = (evidence_context(conn, inv, run_id, start, end) if catalog is None
+           else Ctx(conn, inv, run_id, start, end))
+    ans = evaluate_investigation(conn, inv, run_id, start, end, catalog=catalog, context=ctx)
     qinfo = {q["id"]: q for q in ans["questions"]}
-    ctx = Ctx(conn, inv, run_id, start, end)
     stats = ctx.source_stats(None, None)
     present = set(stats)
     sc, sp = _scope(start, end)
@@ -214,6 +231,19 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             x["groups"].append(e["sources"])
     temporal_q = {e["q"] for e in ents if e["kind"] in ("sequence", "temporal", "relationship")}
     rel_total = _rel_total(conn, run_id)
+    involved = {}
+    bounds = conn.execute("SELECT scope_start, scope_end FROM correlation_runs WHERE id=? AND investigation_id=?",
+                          (run_id, inv)).fetchone() if run_id else None
+
+    def involving(source):
+        if source not in involved:
+            involved[source] = _rel_involving(conn, run_id, source)
+        return involved[source]
+
+    def in_window(source, lo, hi):
+        if not rel_total or (bounds and ((bounds[0] and hi <= bounds[0]) or (bounds[1] and lo > bounds[1]))):
+            return 0
+        return _rel_in_window(conn, run_id, source, lo, hi)
 
     def qlist(qids):
         return [{"id": q, "question": qinfo[q]["question"], "status": qinfo[q]["status"]} for q in sorted(qids) if q in qinfo]
@@ -265,8 +295,8 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             ("NetCause's format table says " + s + " logs can carry this attribute (an assumption)." if applicable else
              "NetCause's format table says " + s + " logs do not record this attribute by design (an assumption)."),
             "Whether the original log held the value: it may be absent from the log or not extracted by NetCause's parser.",
-            a["q"], {"count": _rel_involving(conn, run_id, s),
-                     "text": f"{_rel_involving(conn, run_id, s)} relationships in the run involve {s} events, which were linked without this attribute." if run_id else no_run},
+            a["q"], {"count": involving(s),
+                     "text": f"{involving(s)} relationships in the run involve {s} events, which were linked without this attribute." if run_id else no_run},
             {"from": spans.get(s, (None, None))[0], "to": spans.get(s, (None, None))[1], "text": f"All {s} events"},
             _resolvers(ids, s, present), a["req"], field=field, coverage=round(a["p"] / a["n"], 4))
     seen_id = set()
@@ -298,7 +328,7 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             f"A {L['kind']} limitation for {s} is recorded in the limitations file (documented by: {L['documented_by']}): {L['description']}",
             "NetCause assumes the documentation is accurate. It cannot verify it from stored events.",
             "Which records, if any, are missing because of it.", qids,
-            {"count": _rel_involving(conn, run_id, s), "text": f"{_rel_involving(conn, run_id, s)} relationships involve {s} events." if run_id else no_run},
+            {"count": involving(s), "text": f"{involving(s)} relationships involve {s} events." if run_id else no_run},
             win if win["from"] else None, [{"source": s, "imported": s in present, "note": "an unrestricted copy would resolve it"}], bool(qids))
 
     # --- silences and coverage
@@ -310,13 +340,15 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             frm = datetime.strptime(it["from"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
             to = datetime.strptime(it["to"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
             lo, hi = (frm + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M"), to.strftime("%Y-%m-%dT%H:%M")
-            others = [r[0] for r in conn.execute(
-                "SELECT DISTINCT source_type FROM events WHERE investigation_id = ? AND source_type != ? AND timestamp >= ? AND timestamp < ? ORDER BY 1",
-                (inv, s, lo, hi))]
+            # Each gap is inside the selected scope. Seek once per source instead of
+            # scanning the whole investigation to find distinct reporting sources.
+            others = [other for other in sorted(present) if other != s and conn.execute(
+                "SELECT 1 FROM events WHERE investigation_id=? AND source_type=? AND timestamp>=? AND timestamp<? LIMIT 1",
+                (inv, other, lo, hi)).fetchone()]
             doc = next((L for L in limits if L["source"] == s and
                         (_to_dt(L["from"]) if L["from"] else datetime.min.replace(tzinfo=UTC)) < to and
                         (_to_dt(L["to"]) if L["to"] else datetime.max.replace(tzinfo=UTC)) > frm), None)
-            n_rel = _rel_in_window(conn, run_id, s, lo, hi)
+            n_rel = in_window(s, lo, hi)
             cat = ("documented_" + doc["kind"]) if doc else "unexplained_gap"
             add(cat, "silence", s, f"{s} silent for {it['minutes']} minutes ({it['from']} to {it['to']} UTC)", f"{s} records for {it['from']} to {it['to']}",
                 f"{s} recorded no events between {it['from']} and {it['to']} UTC ({it['minutes']} minutes); " +
@@ -341,13 +373,14 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
                         f"{o_first[:16].replace('T', ' ')} to {o_last[:16].replace('T', ' ')} UTC.",
                         "None.", f"Whether {s} logging {side.replace('later', 'late').replace('earlier', 'early')}, was inactive, or was only partly supplied is not determined.",
                         expected.get(s, {}).get("q", set()),
-                        {"count": _rel_in_window(conn, run_id, s, seg[0], seg[1]), "text": "Relationships in this period were built without " + s + "." if run_id else no_run},
+                        {"count": in_window(s, seg[0], seg[1]), "text": "Relationships in this period were built without " + s + "." if run_id else no_run},
                         {"from": seg[0], "to": seg[1], "text": f"{int(mins)} minutes without {s}"},
                         [{"source": s, "imported": True, "note": "obtain the missing part of this log"}], bool(expected.get(s)), minutes=int(mins))
 
     # --- integrity
     hash_check = {"enabled": bool(verify_hashes), "checked": 0, "matched": 0, "mismatched": 0, "not_found": 0, "skipped_large": 0}
     if verify_hashes:
+        hash_check["relocated_matches"] = []
         for f in conn.execute("SELECT id, path, filename, sha256, size_bytes, source_type FROM evidence_files WHERE investigation_id = ?", (inv,)):
             p = _resolve_path(f["path"])
             if p is None:
@@ -359,13 +392,20 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
                 now = sha256_file(p)
                 if now == f["sha256"]:
                     hash_check["matched"] += 1
+                    if _relocated(f["path"], p):
+                        hash_check["relocated_matches"].append({"file_id": f["id"], "path": str(p)})
+                    continue
+                if _relocated(f["path"], p):
+                    # A different file at a candidate location says nothing about the original.
+                    hash_check["checked"] -= 1
+                    hash_check["not_found"] += 1
                     continue
                 hash_check["mismatched"] += 1
                 s = f["source_type"]
                 add("integrity_discrepancy", "hash", s, f"File hash changed since import: {f['filename']}", f"A verifiable copy of {f['filename']}",
                     f"The SHA-256 of {f['path']} now is {now[:16]}..., but {f['sha256'][:16]}... was recorded at import.",
                     "None.", "When and why the file changed. A changed hash does not identify who or what changed it. Events already stored were parsed from the earlier content.",
-                    expected.get(s, {}).get("q", set()), {"count": _rel_involving(conn, run_id, s), "text": f"{_rel_involving(conn, run_id, s)} relationships involve {s} events." if run_id else no_run},
+                    expected.get(s, {}).get("q", set()), {"count": involving(s), "text": f"{involving(s)} relationships involve {s} events." if run_id else no_run},
                     None, [{"source": s, "imported": True, "note": "re-import from the original evidence"}], True)
     iruns = ti.list_runs(conn, inv)
     integ = None

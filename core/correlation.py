@@ -4,7 +4,9 @@ Basis of each link is stated: same flow (shared endpoints, ports and protocol), 
 shared account, shared address, VPN tunnel address, or timing only. A shared host address is never presented as a
 shared connection, and a destination address is never matched against a source address.
 """
+import hashlib
 import json
+from heapq import heappush, heapreplace
 from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime
@@ -54,8 +56,11 @@ def basis_label(matched, a_src="", b_src=""):
     return "Timing only"
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None):
-    sql = ("SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, extra_json "
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False):
+    # Only the capture decoder and VPN assignment rule consume extra fields.
+    extra = ("CASE WHEN source_type='pcap' OR event_type='vpn_address_assigned' THEN extra_json END"
+             if compact else "extra_json")
+    sql = (f"SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, {extra} AS extra_json "
            "FROM events WHERE investigation_id = ?")
     params = [investigation_id]
     if start:
@@ -70,19 +75,25 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
         params.extend(ips)
     out = []
     for r in conn.execute(sql + " ORDER BY timestamp, id", params):
-        ev = {"id": r["id"], "ts": datetime.fromisoformat(r["timestamp"]).timestamp(), "source_type": r["source_type"],
-              "event_type": r["event_type"], "source_ip": r["source_ip"], "dst": r["destination_ip"],
-              "username": r["username"], "extra_json": r["extra_json"], "key": None, "answers": None}
-        if r["source_type"] == "pcap" and r["extra_json"]:
+        if progress and len(out) % 4096 == 0:
+            progress("Loading events", 5 + (30 * min(1, len(out) / total) if total else 0))
+        eid, timestamp, source, kind, ip, dst, user, raw = r
+        ev = {"id": eid, "ts": datetime.fromisoformat(timestamp).timestamp(), "source_type": source,
+              "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
+        if not compact or kind == "vpn_address_assigned":
+            ev["extra_json"] = raw
+        if not compact or source == "pcap":
+            ev["key"] = ev["answers"] = None
+        if source == "pcap" and raw:
             try:
-                x = json.loads(r["extra_json"])
+                x = json.loads(raw)
             except ValueError:
                 x = {}
             pr, sp, dp = x.get("proto"), x.get("src_port"), x.get("dst_port")
-            if pr in ("TCP", "UDP") and sp is not None and dp is not None and r["source_ip"] and r["destination_ip"]:
-                ep = sorted(((r["source_ip"], sp), (r["destination_ip"], dp)))
+            if pr in ("TCP", "UDP") and sp is not None and dp is not None and ip and dst:
+                ep = sorted(((ip, sp), (dst, dp)))
                 ev["key"] = (pr, ep[0], ep[1])
-            if r["event_type"] == "dns_response":
+            if kind == "dns_response":
                 ev["answers"] = x.get("answers")
         out.append(ev)
     return out
@@ -155,38 +166,78 @@ def explain_full(rec, parts, score, dt):
 
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
-              pcap_host_window=10, dns_answer_window=60):
+              pcap_host_window=10, dns_answer_window=60, progress=None):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
+    processed = suppressed = 0
+
+    def update(stage, percent):
+        if progress:
+            progress(stage, percent)
+    update("Indexing identifiers", 35)
 
     def add(a, b, field, value, common=False):
-        r = pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": set()})
+        key = (a["id"], b["id"])
+        r = pairs.get(key)
+        if r is None:
+            r = pairs[key] = {"a": a, "b": b, "matched": {}, "common": []}
         r["matched"][field] = value
         if common:
-            r["common"].add(field)
+            r["common"].append(field)
 
     def link(members, field, value, common=False):
+        nonlocal processed, suppressed
         by_type = defaultdict(list)
         for ev in members:
             by_type[lane(ev)].append(ev)
         if len(by_type) < 2:
+            processed += len(members)
             return
-        keys = {t: [(e["ts"], e["id"]) for e in lst] for t, lst in by_type.items()}
+        # Each lane is already sorted. Its cursor advances exactly once per event,
+        # including when timestamps tie (input order breaks ties by event ID).
+        positions = dict.fromkeys(by_type, 0)
+        # Bound large groups before allocating explanations. A later rule can
+        # upgrade some address matches, so those always go through the final cap.
+        early_cap = field == "source_ip" and fan_in_cap > 0 and len(members) > 1000
+        nearest = {}
         for ev in members:
-            la, k = lane(ev), (ev["ts"], ev["id"])
+            la = lane(ev)
+            positions[la] += 1
+            processed += 1
+            if processed % 4096 == 0:
+                update("Matching identifiers", 45 + 20 * processed / membership_count)
             for t, lst in by_type.items():
                 if t == la:
                     continue
                 w = min(window_seconds, pcap_host_window) if (field == "source_ip" and t.startswith("pcap:") and la.startswith("pcap:")) else window_seconds
-                for cand in lst[bisect_right(keys[t], k):][:per_type_cap]:
+                pos = positions[t]
+                for cand in lst[pos:pos + per_type_cap]:
                     if cand["ts"] - ev["ts"] > w:
                         break
+                    if (early_cap and ev["source_type"] != "pcap" and ev["event_type"] not in anchor_types
+                            and ev["event_type"] != "vpn_address_assigned" and not ev.get("key")
+                            and not ev.get("answers") and not (ev["username"] and cand["username"])):
+                        # Same destination and source lane, so a smaller gap wins,
+                        # then a smaller event ID. The heap root is the worst retained.
+                        group = (cand["id"], la)
+                        heap = nearest.setdefault(group, [])
+                        item = (ev["ts"] - cand["ts"], -ev["id"])
+                        if len(heap) >= fan_in_cap:
+                            suppressed += 1
+                            if item <= heap[0]:
+                                continue
+                            _, neg_id = heapreplace(heap, item)
+                            del pairs[(-neg_id, cand["id"])]
+                        else:
+                            heappush(heap, item)
                     add(ev, cand, field, value, common)
 
     by_ip, by_user, assignments, by_key = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
     conn_idx = defaultdict(list)
-    for ev in events:
+    for i, ev in enumerate(events):
+        if i % 4096 == 0:
+            update("Indexing identifiers", 35 + 10 * i / len(events))
         ip = ev["source_ip"]
         if ip and ip not in IGNORE_IPS:
             by_ip[ip].append(ev)
@@ -205,6 +256,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             if vip:
                 assignments[vip].append(ev)
 
+    membership_count = sum(len(m) for index in (by_ip, by_user, by_key) for m in index.values())
+    update("Matching identifiers", 45)
     for v, m in by_ip.items():
         link(m, "source_ip", v, len(m) >= common_min_events)
     for v, m in by_user.items():
@@ -212,42 +265,63 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for key, m in by_key.items():
         link(m, "flow_tuple", f"{key[0]} {key[1][0]}:{key[1][1]} <-> {key[2][0]}:{key[2][1]}")
 
-    for r in events:                                   # DNS answer -> later connection by the same client
+    del by_user, by_key
+    conn_keys = {}
+    for i, r in enumerate(events):
+        if i % 4096 == 0:
+            update("Matching DNS answers", 65 + 3 * i / len(events))
         if r["event_type"] != "dns_response" or not r.get("answers") or not r.get("dst"):
             continue
         for ip in set(r["answers"]):
-            lst = conn_idx.get((r["dst"], ip), [])
+            key = (r["dst"], ip)
+            lst = conn_idx.get(key)
+            if not lst:
+                continue
+            if key not in conn_keys:
+                conn_keys[key] = [(e["ts"], e["id"]) for e in lst]
+            pos = bisect_right(conn_keys[key], (r["ts"], r["id"]))
             taken = set()
-            for cand in lst[bisect_right([(e["ts"], e["id"]) for e in lst], (r["ts"], r["id"])):][:8]:
+            for cand in lst[pos:pos + 8]:
                 if cand["ts"] - r["ts"] > dns_answer_window:
                     break
                 if lane(cand) not in taken:
                     taken.add(lane(cand))
                     add(r, cand, "dns_answer_ip", ip)
 
+    del conn_idx, conn_keys
+    update("Checking VPN assignments", 68)
     for vip, assigned in assignments.items():
         keys = [(e["ts"], e["id"]) for e in assigned]
-        for ev in by_ip.get(vip, []):
+        for j, ev in enumerate(by_ip.get(vip, [])):
+            if j % 4096 == 0:
+                update("Checking VPN assignments", 68)
             i = bisect_right(keys, (ev["ts"], ev["id"])) - 1
             if i >= 0 and assigned[i]["id"] != ev["id"] and ev["ts"] - assigned[i]["ts"] <= tunnel_window_seconds:
                 add(assigned[i], ev, "vpn_tunnel_ip", vip)
 
+    del by_ip, assignments
+    update("Checking timing", 70)
     for i, a in enumerate(events):
         if a["event_type"] not in anchor_types:
             continue
         taken = defaultdict(int)
-        for b in events[i + 1:]:
+        for j in range(i + 1, len(events)):
+            if j % 4096 == 0:
+                update("Checking timing", 70 + 2 * i / len(events))
+            b = events[j]
             if b["ts"] - a["ts"] > anchor_window:
                 break
             if b["source_type"] == a["source_type"] or taken[b["source_type"]] >= anchor_cap:
                 continue
             taken[b["source_type"]] += 1
-            pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": set()})
+            pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": []})
 
-    suppressed = 0
+    update("Filtering repeated matches", 72)
     if fan_in_cap:
         groups = defaultdict(list)
-        for key, rec in pairs.items():
+        for i, (key, rec) in enumerate(pairs.items()):
+            if i % 4096 == 0:
+                update("Filtering repeated matches", 72 + 4 * i / len(pairs))
             if len(rec["matched"]) == 1 and set(rec["matched"]) <= {"source_ip", "username"}:
                 groups[(rec["b"]["id"], lane(rec["a"]), next(iter(rec["matched"])))].append(key)
         for keys in groups.values():
@@ -257,8 +331,11 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                     del pairs[k]
                     suppressed += 1
 
+        del groups
     results = []
-    for (a_id, b_id), rec in pairs.items():
+    for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
+        if i % 4096 == 0:
+            update("Scoring relationships", 77 + 10 * i / len(pairs))
         score, category, dt, parts = score_parts(rec)
         results.append({"a_id": a_id, "b_id": b_id, "category": category, "score": score, "time_diff_seconds": dt,
                         "matched": rec["matched"], "common": sorted(rec["common"]), "reason": explain_full(rec, parts, score, dt)})
@@ -267,25 +344,77 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     return results
 
 
+def evidence_stamp(conn, inv):
+    """Imported evidence is immutable. Reimports get new file and event IDs."""
+    files = [tuple(r) for r in conn.execute(
+        "SELECT id, sha256, source_type, events_parsed FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
+    counts = tuple(conn.execute("SELECT COUNT(*), MAX(id) FROM events WHERE investigation_id=?", (inv,)).fetchone())
+    return hashlib.sha256(json.dumps([files, counts]).encode()).hexdigest()
+
+
 def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=None, sources=None, per_type_cap=1,
-                    max_relationships=200000, ips=None, fan_in_cap=3, common_min_events=50):
-    events = load_scope(conn, investigation_id, start, end, sources, ips)
+                    max_relationships=200000, ips=None, fan_in_cap=3, common_min_events=50, *,
+                    progress=None, total=None, reuse=False, fresh=False):
+    def update(stage, percent):
+        if progress:
+            progress(stage, percent)
+
+    update("Checking previous runs", 2)
+    reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
+    if reuse:
+        conn.execute("""CREATE TABLE IF NOT EXISTS correlation_cache (
+            signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
+            result TEXT NOT NULL)""")
+        stamp = evidence_stamp(conn, investigation_id)
+        # Bump the version whenever a rule, score or explanation changes.
+        config = [1, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+                  per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
+        signature = hashlib.sha256(json.dumps(config).encode()).hexdigest()
+        if not fresh:
+            hit = conn.execute("""SELECT c.result FROM correlation_cache c JOIN correlation_runs r ON r.id=c.run_id
+                WHERE c.signature=? AND r.investigation_id=? AND r.relationships=(
+                    SELECT COUNT(*) FROM relationships WHERE run_id=r.id)""", (signature, investigation_id)).fetchone()
+            if hit:
+                update("Reusing completed run", 99)
+                return dict(json.loads(hit[0]), reused=True)
+
+    events = load_scope(conn, investigation_id, start, end, sources, ips, progress=progress, total=total, compact=True)
+    n = len(events)
     stats = {}
-    rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events, stats=stats)
+    rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
+                     stats=stats, progress=progress)
+    del events
+    update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
     if truncated:
         rels.sort(key=lambda r: (-r["score"], r["a_id"]))
-        rels = rels[:max_relationships]
-    cur = conn.execute("INSERT INTO correlation_runs (investigation_id, window_seconds, scope_start, scope_end, events_in_scope, relationships) "
-                       "VALUES (?,?,?,?,?,?)", (investigation_id, window_seconds, start, end, len(events), len(rels)))
-    run_id = cur.lastrowid
-    conn.executemany("INSERT INTO relationships (run_id, investigation_id, event_a_id, event_b_id, category, score, time_diff_seconds, "
-                     "matched_json, reason) VALUES (?,?,?,?,?,?,?,?,?)",
-                     [(run_id, investigation_id, r["a_id"], r["b_id"], r["category"], r["score"], r["time_diff_seconds"],
-                       json.dumps(r["matched"]), r["reason"]) for r in rels])
-    conn.commit()
-    return {"run_id": run_id, "events_in_scope": len(events), "relationships": len(rels), "truncated": truncated,
-            "suppressed_fan_in": stats.get("suppressed_fan_in", 0), "common_identifier_links": stats.get("common_identifier_links", 0)}
+        del rels[max_relationships:]
+    update("Saving relationships", 88)
+    try:
+        cur = conn.execute("INSERT INTO correlation_runs (investigation_id, window_seconds, scope_start, scope_end, "
+                           "events_in_scope, relationships) VALUES (?,?,?,?,?,?)",
+                           (investigation_id, window_seconds, start, end, n, len(rels)))
+        run_id = cur.lastrowid
+        if reuse and stamp != evidence_stamp(conn, investigation_id):
+            raise ValueError("Evidence changed during correlation. Run again with the updated evidence.")
+        for pos in range(0, len(rels), 1000):
+            update("Saving relationships", 88 + 10 * pos / len(rels))
+            conn.executemany("INSERT INTO relationships (run_id, investigation_id, event_a_id, event_b_id, category, "
+                             "score, time_diff_seconds, matched_json, reason) VALUES (?,?,?,?,?,?,?,?,?)",
+                             ((run_id, investigation_id, r["a_id"], r["b_id"], r["category"], r["score"],
+                               r["time_diff_seconds"], json.dumps(r["matched"]), r["reason"])
+                              for r in rels[pos:pos + 1000]))
+        result = {"run_id": run_id, "events_in_scope": n, "relationships": len(rels), "truncated": truncated,
+                  "suppressed_fan_in": stats["suppressed_fan_in"], "common_identifier_links": stats["common_identifier_links"]}
+        if reuse:
+            conn.execute("INSERT OR REPLACE INTO correlation_cache VALUES (?,?,?)",
+                         (signature, run_id, json.dumps(result)))
+        update("Committing run", 99)
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def fetch_relationships(conn, run_id):

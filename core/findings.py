@@ -1,5 +1,5 @@
 """Nine-category missing-evidence analysis. Wraps core.missing_context.analyze and corrects its coverage logic."""
-from core import missing_context as mc
+from core import missing_context as mc, perf
 from core.coverage import fmt, source_coverage
 
 _old = dict(mc.CATEGORIES)
@@ -57,7 +57,11 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             limitations=None, catalog=None, collection_periods=None):
     a = mc.analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog)
     gm = a["params"]["gap_minutes"]
-    cov = source_coverage(conn, inv, start, end, gm, collection_periods)
+    if collection_periods is None:
+        cov = perf.cached(conn, inv, "source_coverage", [start, end, gm],
+                          lambda: source_coverage(conn, inv, start, end, gm))
+    else:
+        cov = source_coverage(conn, inv, start, end, gm, collection_periods)
     no_events = {i["source"] for i in a["inventory"] if i["status"] == "files_no_events"}
     ex = {e["source"]: e["questions"] for e in a["expected"]}
     gaps = []
@@ -144,7 +148,6 @@ _uncached_analyze = analyze
 def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
             limitations=None, catalog=None, collection_periods=None):
     """Cached for the default call (stored limitations file, default catalog, no hash re-check)."""
-    from core import perf
     if verify_hashes or limitations is not None or catalog is not None or collection_periods is not None:
         return _uncached_analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog, collection_periods)
     return perf.cached(conn, inv, "missing", {"run": run_id, "start": start, "end": end, "gap": gap_minutes},

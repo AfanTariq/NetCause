@@ -1,19 +1,14 @@
 """Missing Evidence page. register() replaces the earlier Missing evidence page."""
 import json
 
-from flask import Response, g, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, g, jsonify, redirect, render_template, request, url_for
 
 from core import missing_experiments as mx
 from core.correlation import latest_run_id, list_runs
-from core.missing_context import analyze, to_markdown
-from core.timeutil import to_bound
-from database import db
-# ui/missing_page.py: replace "from core.missing_context import analyze, to_markdown" with
 from core.findings import analyze
 from core.missing_context import to_markdown
-# core/missing_experiments.py: replace "from core.missing_context import analyze" with
-#from core.findings import analyze
-from core import perf
+from core.timeutil import to_bound
+from database import db
 
 TEMPLATE = """{% extends "base.html" %}
 {% block body %}
@@ -30,8 +25,8 @@ TEMPLATE = """{% extends "base.html" %}
 <label>Report silences longer than (min)<input name="gap" type="number" min="5" value="{{ a.params.gap_minutes }}"></label></div>
 <div class="filters"><label class="opt"><input type="checkbox" name="verify" value="1" {{ 'checked' if a.params.verify_hashes }}> re-verify evidence file hashes (slow for large files)</label>
 <button>Analyse</button>
-<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id, start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='json') }}">Export JSON</a>
-<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id, start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='md') }}">Export Markdown</a>
+<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='json') }}">Export JSON</a>
+<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='md') }}">Export Markdown</a>
 <span class="muted">{{ a.scope.events }} events in scope, {{ a.elapsed_seconds }} s.</span></div></form>
 
 <div class="stats">
@@ -142,14 +137,16 @@ def _bounds():
 def _analysis():
     start, end = _bounds()
     run_id = request.args.get("run", type=int) if request.args.get("run") is not None else latest_run_id(g.conn, g.inv_id)
+    if run_id is not None and not g.conn.execute(
+            "SELECT 1 FROM correlation_runs WHERE id=? AND investigation_id=?", (run_id, g.inv_id)).fetchone():
+        abort(404)
     gap = min(max(request.args.get("gap", 30, type=int), 5), 10080)
     # Hash re-verification reads every evidence file. It only runs for a scoped request, never for the whole investigation.
     verify = bool(request.args.get("verify")) and bool(start or end)
-    if verify:
-        return analyze(g.conn, g.inv_id, run_id, start, end, gap, True), run_id
-    a = perf.cached(g.conn, g.inv_id, "missing", {"run": run_id, "start": start, "end": end, "gap": gap},
-                    lambda: analyze(g.conn, g.inv_id, run_id, start, end, gap, False))
-    return dict(a), run_id
+    # findings.analyze owns the cache lock and bypasses it for hash verification.
+    return dict(analyze(g.conn, g.inv_id, run_id, start, end, gap, verify)), run_id
+
+
 def page():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
@@ -190,7 +187,7 @@ def experiment():
 
 def experiment_export(xid):
     x = mx.get_experiment(g.conn, xid)
-    if not x:
+    if not x or x["investigation_id"] != g.inv_id:
         return jsonify(error="no such experiment"), 404
     return Response(json.dumps(x, indent=2, default=str), mimetype="application/json",
                     headers={"Content-Disposition": f"attachment; filename=netcause_missing_experiment_{xid}.json"})
